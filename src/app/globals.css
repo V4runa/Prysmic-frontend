@@ -84,9 +84,9 @@ html:has([data-app-route="/account"]) a[data-nav-link][href="/settings"] {
 }
 
 /* Height available to a page between the top bar and bottom nav.
-   Uses dvh so mobile browser chrome (URL bar) doesn't clip content. */
+   Follows the shell height when the keyboard pin sets one, otherwise dvh. */
 .app-page-h {
-  height: calc(100dvh - var(--header-h) - var(--bottomnav-h) - var(--verify-banner-h));
+  height: calc(var(--app-height, 100dvh) - var(--header-h) - var(--bottomnav-h) - var(--verify-banner-h));
 }
 
 /* List and workspace pages. 1440 and 1920 keep the 1400px column they
@@ -410,13 +410,16 @@ select option {
 }
 
 .app-shell {
-  /* Fixed to the screen, at least one dynamic viewport. --app-height is set
-     only to grow a shell the keyboard left short, never to shrink it. */
+  /* At scale 1, --app-height is visualViewport.height and --vv-offset is
+     its offsetTop, so the tab bar stays on the visible bottom. Pinch zoom
+     clears both and leaves 100dvh, the full layout. A dvh minimum is what
+     iOS leaves stuck short, so the shell does not use one. */
   position: fixed;
-  inset: 0;
+  top: var(--vv-offset, 0px);
+  left: 0;
+  right: 0;
   width: 100%;
   height: var(--app-height, 100dvh);
-  min-height: 100dvh;
   transition:
     --mood-room-r 1.6s ease,
     --mood-room-g 1.6s ease,
