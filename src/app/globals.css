@@ -410,11 +410,10 @@ select option {
 }
 
 .app-shell {
-  /* The visible viewport. --app-height is visualViewport.height and
-     --vv-offset is visualViewport.offsetTop, so the tab bar stays on the
-     bottom edge the user can see. A remembered taller height draws the bar
-     past a short viewport. A dvh minimum is what iOS leaves stuck short, so
-     the shell does not use one. */
+  /* At scale 1, --app-height is visualViewport.height and --vv-offset is
+     its offsetTop, so the tab bar stays on the visible bottom. Pinch zoom
+     clears both and leaves 100dvh, the full layout. A dvh minimum is what
+     iOS leaves stuck short, so the shell does not use one. */
   position: fixed;
   top: var(--vv-offset, 0px);
   left: 0;

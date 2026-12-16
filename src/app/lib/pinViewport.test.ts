@@ -9,6 +9,7 @@ const full: ViewportRepairInput = {
   visibleHeight: 844,
   scrollY: 0,
   offsetTop: 0,
+  scale: 1,
 };
 
 test("the shell matches the visible height, including a short viewport with no keyboard", () => {
@@ -32,6 +33,21 @@ test("the shell matches the visible height, including a short viewport with no k
 
   const grown = planViewportRepair({ ...full, visibleHeight: 844 });
   assert.equal(grown.lockHeight, 844);
+});
+
+test("pinch zoom keeps the 1x layout and does not follow the pan", () => {
+  for (const [scale, visibleHeight] of [
+    [1.5, 563],
+    [2, 422],
+    [3, 281],
+  ] as const) {
+    assert.deepEqual(
+      planViewportRepair({ ...full, scale, visibleHeight, offsetTop: 120, scrollY: 120 }),
+      { lockHeight: null, offsetTop: 0, resetScroll: false }
+    );
+  }
+  const back = planViewportRepair({ ...full, scale: 1, visibleHeight: 844, offsetTop: 0 });
+  assert.deepEqual(back, { lockHeight: 844, offsetTop: 0, resetScroll: false });
 });
 
 test("a leftover scroll moves the shell onto the visible slice, and marketing scroll is left alone", () => {

@@ -11,32 +11,47 @@
  * innerHeight minus that offset. Fixed elements drawn against the layout
  * viewport then sit above the visible bottom, which is the black band.
  *
- * The shell is the visual viewport: its height is visualViewport.height and
- * its top is visualViewport.offsetTop. The header and tab bar live inside
- * the shell, so the bar is on the visible bottom while the keyboard is open,
- * after it closes, when the viewport is short, and when it grows back.
- * Nothing is held at a remembered height.
+ * At scale 1 the shell is the visual viewport: its height is
+ * visualViewport.height and its top is visualViewport.offsetTop. The header
+ * and tab bar live inside the shell, so the bar is on the visible bottom
+ * while the keyboard is open, after it closes, when the viewport is short,
+ * and when it grows back.
+ *
+ * Pinch zoom is different. visualViewport.height shrinks to the zoomed slice
+ * and offsetTop follows the pan, but the layout itself stays full size.
+ * While scale is away from 1 the shell stays on that 1x box and does not
+ * follow the pan. Production does the same.
  */
+
+/** Far enough from 1 that this is a pinch, not float noise. */
+const ZOOM_EPSILON = 0.01;
 
 export type ViewportRepairInput = {
   allowDocumentScroll: boolean;
   editing: boolean;
-  /** visualViewport.height. This is the visible height, including a short one. */
+  /** visualViewport.height. The visible height at scale 1, including a short one. */
   visibleHeight: number;
   scrollY: number;
   offsetTop: number;
+  /** visualViewport.scale. 1 means not pinch-zoomed. */
+  scale: number;
 };
 
 export type ViewportRepair = {
-  /** Pixel height of the visible viewport. Null leaves 100dvh in charge. */
+  /** Pixel height of the visible viewport. Null leaves 100dvh, the 1x layout, in charge. */
   lockHeight: number | null;
-  /** visualViewport.offsetTop, so a stuck scroll cannot leave a band under the bar. */
+  /** visualViewport.offsetTop at scale 1. Zero while pinch-zoomed. */
   offsetTop: number;
   resetScroll: boolean;
 };
 
 export function planViewportRepair(input: ViewportRepairInput): ViewportRepair {
   if (input.allowDocumentScroll) {
+    return { lockHeight: null, offsetTop: 0, resetScroll: false };
+  }
+  // A pinch shrinks the visual viewport and pans it. The layout box does not
+  // change, so keep 100dvh and do not follow offsetTop.
+  if (Math.abs(input.scale - 1) > ZOOM_EPSILON) {
     return { lockHeight: null, offsetTop: 0, resetScroll: false };
   }
   return {
@@ -67,10 +82,14 @@ export function isTextEditing(node: EventTarget | null): boolean {
   return TEXT_INPUT_TYPES.has((node as HTMLInputElement).type.toLowerCase());
 }
 
-function visibleBox(): { height: number; offsetTop: number } {
+function visibleBox(): { height: number; offsetTop: number; scale: number } {
   const viewport = window.visualViewport;
-  if (!viewport) return { height: Math.round(window.innerHeight), offsetTop: 0 };
-  return { height: Math.round(viewport.height), offsetTop: viewport.offsetTop };
+  if (!viewport) return { height: Math.round(window.innerHeight), offsetTop: 0, scale: 1 };
+  return {
+    height: Math.round(viewport.height),
+    offsetTop: viewport.offsetTop,
+    scale: viewport.scale || 1,
+  };
 }
 
 let repairing = false;
@@ -86,6 +105,7 @@ export function repairViewport(): void {
       visibleHeight: box.height,
       scrollY: Math.round(window.scrollY),
       offsetTop: box.offsetTop,
+      scale: box.scale,
     });
     if (plan.offsetTop > 0) {
       document.documentElement.style.setProperty("--vv-offset", `${Math.round(plan.offsetTop)}px`);
