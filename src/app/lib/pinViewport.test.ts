@@ -1,123 +1,50 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { planViewportRepair, planWindowResize, type ViewportRepairInput } from "./pinViewport";
+import { planViewportRepair, type ViewportRepairInput } from "./pinViewport";
 
 const full: ViewportRepairInput = {
   allowDocumentScroll: false,
   editing: false,
-  keyboardOpen: false,
-  recovering: false,
-  settled: false,
-  stableHeight: 844,
   visibleHeight: 844,
-  shellHeight: 844,
   scrollY: 0,
   offsetTop: 0,
 };
 
-test("the keyboard height is not stored, and a short shell grows back after it closes", () => {
-  const during = planViewportRepair({
+test("the shell matches the visible height, including a short viewport with no keyboard", () => {
+  assert.deepEqual(planViewportRepair(full), {
+    lockHeight: 844,
+    offsetTop: 0,
+    resetScroll: false,
+  });
+
+  const keyboard = planViewportRepair({
     ...full,
     editing: true,
-    keyboardOpen: true,
     visibleHeight: 520,
-    shellHeight: 520,
+    offsetTop: 40,
+    scrollY: 40,
   });
-  assert.equal(during.stableHeight, 844);
-  assert.equal(during.lockHeight, 520);
-  assert.equal(during.offsetTop, 0);
-  assert.equal(during.resetScroll, false);
+  assert.deepEqual(keyboard, { lockHeight: 520, offsetTop: 40, resetScroll: false });
 
-  const after = planViewportRepair({
-    ...full,
-    recovering: true,
-    visibleHeight: 774,
-    shellHeight: 774,
-  });
-  assert.equal(after.stableHeight, 844);
-  assert.equal(after.lockHeight, 844);
-  assert.equal(after.resetScroll, true);
-  assert.equal(after.recovering, true);
+  const short = planViewportRepair({ ...full, visibleHeight: 774 });
+  assert.deepEqual(short, { lockHeight: 774, offsetTop: 0, resetScroll: false });
 
-  const bounced = planViewportRepair({ ...full, recovering: true, settled: false, visibleHeight: 844 });
-  assert.equal(bounced.lockHeight, null);
-  assert.equal(bounced.recovering, true);
-  const settled = planViewportRepair({ ...full, recovering: true, settled: true, visibleHeight: 844 });
-  assert.equal(settled.recovering, false);
-  assert.equal(settled.lockHeight, null);
+  const grown = planViewportRepair({ ...full, visibleHeight: 844 });
+  assert.equal(grown.lockHeight, 844);
 });
 
-test("a leftover scroll is cleared, and a healthy shell is left on 100dvh", () => {
-  const scrolled = planViewportRepair({ ...full, scrollY: 70, offsetTop: 70 });
-  assert.equal(scrolled.resetScroll, true);
-  assert.equal(scrolled.lockHeight, null);
+test("a leftover scroll moves the shell onto the visible slice, and marketing scroll is left alone", () => {
+  const scrolled = planViewportRepair({ ...full, scrollY: 70, offsetTop: 70, visibleHeight: 774 });
+  assert.deepEqual(scrolled, { lockHeight: 774, offsetTop: 70, resetScroll: true });
 
-  const healthy = planViewportRepair(full);
-  assert.equal(healthy.lockHeight, null);
-  assert.equal(healthy.resetScroll, false);
   assert.deepEqual(
-    planViewportRepair({ ...full, allowDocumentScroll: true, scrollY: 400, shellHeight: 400 }),
-    { stableHeight: 844, lockHeight: null, offsetTop: 0, resetScroll: false, recovering: false }
+    planViewportRepair({ ...full, allowDocumentScroll: true, scrollY: 400, offsetTop: 20, visibleHeight: 400 }),
+    { lockHeight: null, offsetTop: 0, resetScroll: false }
   );
 });
 
-test("a real resize can shrink the remembered height, and the keyboard's resize cannot", () => {
-  assert.equal(
-    planWindowResize({
-      allowDocumentScroll: false,
-      editing: false,
-      keyboardOpen: false,
-      recovering: false,
-      ignore: false,
-      visibleHeight: 700,
-      stableHeight: 844,
-      widthChanged: true,
-    }),
-    700
-  );
-  assert.equal(
-    planWindowResize({
-      allowDocumentScroll: false,
-      editing: false,
-      keyboardOpen: false,
-      recovering: true,
-      ignore: false,
-      visibleHeight: 774,
-      stableHeight: 844,
-      widthChanged: false,
-    }),
-    null
-  );
-  assert.equal(
-    planWindowResize({
-      allowDocumentScroll: false,
-      editing: false,
-      keyboardOpen: true,
-      recovering: true,
-      ignore: false,
-      visibleHeight: 520,
-      stableHeight: 844,
-      widthChanged: false,
-    }),
-    null
-  );
-  assert.equal(
-    planWindowResize({
-      allowDocumentScroll: false,
-      editing: false,
-      keyboardOpen: false,
-      recovering: true,
-      ignore: true,
-      visibleHeight: 774,
-      stableHeight: 844,
-      widthChanged: false,
-    }),
-    null
-  );
-});
-
-test("the shell uses 100dvh, the canvas stays dark, and the flame and mood color stay", () => {
+test("the shell uses the visible height, the canvas stays dark, and the flame and mood color stay", () => {
   const css = readFileSync(new URL("../globals.css", import.meta.url), "utf8");
   const layout = readFileSync(new URL("../layout.tsx", import.meta.url), "utf8");
   const shell = readFileSync(new URL("../components/AppShell.tsx", import.meta.url), "utf8");

@@ -1,125 +1,50 @@
 /**
- * Focusing the mood note opens the keyboard. Mobile browsers then shrink the
- * layout, and iOS often leaves it short — or leaves the visual viewport
- * scrolled — after the keyboard closes. The shell was following that short
- * height (100dvh), and the tab bar was fixed to the layout viewport, so the
- * bar sat above a black band and the whole screen stayed squeezed.
+ * The tab bar has to sit on the bottom edge the user can actually see.
  *
- * The tallest height seen while the keyboard is closed is remembered, and a
- * keyboard-sized or leftover-short measurement cannot replace it. While the
- * keyboard is open the shell matches the visible slice, so the tab bar sits
- * on that edge. When typing ends the shell returns to the remembered height.
- * The header and tab bar are positioned inside the shell, so they move with
- * it instead of staying on the short viewport.
+ * On iPhone, after the keyboard closes, innerHeight, visualViewport.height,
+ * and 100dvh all report the same short number (about 70px under the screen
+ * the page started with). That short number is the visible viewport. A shell
+ * kept at the old taller height draws the tab bar past that edge, so the bar
+ * disappears and the dark panel shows at the bottom.
+ *
+ * visualViewport.offsetTop can also stay above zero while the height is
+ * innerHeight minus that offset. Fixed elements drawn against the layout
+ * viewport then sit above the visible bottom, which is the black band.
+ *
+ * The shell is the visual viewport: its height is visualViewport.height and
+ * its top is visualViewport.offsetTop. The header and tab bar live inside
+ * the shell, so the bar is on the visible bottom while the keyboard is open,
+ * after it closes, when the viewport is short, and when it grows back.
+ * Nothing is held at a remembered height.
  */
 
 export type ViewportRepairInput = {
   allowDocumentScroll: boolean;
   editing: boolean;
-  keyboardOpen: boolean;
-  /** True from the moment a field is focused until the full height is back. */
-  recovering: boolean;
-  /** The keyboard animation is over, so a full height can end the recovery. */
-  settled: boolean;
-  /** Tallest screen height recorded with the keyboard closed. */
-  stableHeight: number;
-  /** visualViewport.height, not including its scroll offset. */
+  /** visualViewport.height. This is the visible height, including a short one. */
   visibleHeight: number;
-  shellHeight: number;
   scrollY: number;
   offsetTop: number;
 };
 
 export type ViewportRepair = {
-  stableHeight: number;
-  /** Pixel height to apply. Null leaves 100dvh in charge. */
+  /** Pixel height of the visible viewport. Null leaves 100dvh in charge. */
   lockHeight: number | null;
-  /** Shift the shell with the visual viewport while the keyboard is open. */
+  /** visualViewport.offsetTop, so a stuck scroll cannot leave a band under the bar. */
   offsetTop: number;
   resetScroll: boolean;
-  recovering: boolean;
 };
 
 export function planViewportRepair(input: ViewportRepairInput): ViewportRepair {
   if (input.allowDocumentScroll) {
-    return {
-      stableHeight: input.stableHeight,
-      lockHeight: null,
-      offsetTop: 0,
-      resetScroll: false,
-      recovering: false,
-    };
+    return { lockHeight: null, offsetTop: 0, resetScroll: false };
   }
-  // Follow the open keyboard. Never store its height.
-  if (input.editing || input.keyboardOpen) {
-    return {
-      stableHeight: input.stableHeight,
-      lockHeight: input.visibleHeight > 0 ? input.visibleHeight : null,
-      offsetTop: input.offsetTop > 0 ? input.offsetTop : 0,
-      resetScroll: false,
-      recovering: true,
-    };
-  }
-  const scrolled = input.scrollY !== 0 || input.offsetTop >= 1;
-  if (!input.recovering) {
-    return {
-      stableHeight: Math.max(input.stableHeight, input.visibleHeight),
-      lockHeight: null,
-      offsetTop: 0,
-      resetScroll: scrolled,
-      recovering: false,
-    };
-  }
-  // The keyboard closed and the viewport came back. 100dvh can take over
-  // once that height has stayed, so a one-frame bounce cannot end the recovery
-  // before the viewport drops short again.
-  if (input.visibleHeight + 1 >= input.stableHeight) {
-    return {
-      stableHeight: Math.max(input.stableHeight, input.visibleHeight),
-      lockHeight: null,
-      offsetTop: 0,
-      resetScroll: scrolled,
-      recovering: !input.settled,
-    };
-  }
-  // Still short. Hold the pre-keyboard height until the viewport actually grows.
   return {
-    stableHeight: input.stableHeight,
-    lockHeight: input.stableHeight > 0 ? input.stableHeight : null,
-    offsetTop: 0,
-    resetScroll: true,
-    recovering: true,
+    lockHeight: input.visibleHeight > 0 ? input.visibleHeight : null,
+    offsetTop: input.offsetTop > 0 ? input.offsetTop : 0,
+    // Don't fight the caret. Once typing ends, drop a leftover window scroll.
+    resetScroll: !input.editing && (input.scrollY !== 0 || input.offsetTop >= 1),
   };
-}
-
-export type WindowResizeInput = {
-  allowDocumentScroll: boolean;
-  editing: boolean;
-  keyboardOpen: boolean;
-  recovering: boolean;
-  /** Ignore the resize that iOS fires as the keyboard finishes closing. */
-  ignore: boolean;
-  visibleHeight: number;
-  stableHeight: number;
-  /** Rotation and split-screen change the width. A stuck keyboard does not. */
-  widthChanged: boolean;
-};
-
-/**
- * A real resize may grow the remembered height, and a width change may shrink
- * it. While the keyboard is closing, a shorter height is the stuck viewport
- * and must not replace the remembered height.
- */
-export function planWindowResize(input: WindowResizeInput): number | null {
-  if (input.allowDocumentScroll || input.editing || input.keyboardOpen || input.ignore) return null;
-  if (
-    input.recovering &&
-    !input.widthChanged &&
-    input.stableHeight > input.visibleHeight + 1
-  ) {
-    return null;
-  }
-  return input.visibleHeight;
 }
 
 const TEXT_INPUT_TYPES = new Set([
@@ -142,72 +67,37 @@ export function isTextEditing(node: EventTarget | null): boolean {
   return TEXT_INPUT_TYPES.has((node as HTMLInputElement).type.toLowerCase());
 }
 
-function keyboardOpen(): boolean {
-  if (!isTextEditing(document.activeElement)) return false;
+function visibleBox(): { height: number; offsetTop: number } {
   const viewport = window.visualViewport;
-  const visible = viewport ? viewport.height : window.innerHeight;
-  const full = Math.max(stableHeight, window.innerHeight);
-  return full - visible > 80;
+  if (!viewport) return { height: Math.round(window.innerHeight), offsetTop: 0 };
+  return { height: Math.round(viewport.height), offsetTop: viewport.offsetTop };
 }
 
-function visibleHeight(): number {
-  const viewport = window.visualViewport;
-  if (!viewport) return Math.round(window.innerHeight);
-  return Math.round(viewport.height);
-}
-
-function appShell(): HTMLElement | null {
-  const node = document.querySelector(".app-shell");
-  return node instanceof HTMLElement ? node : null;
-}
-
-let stableHeight = 0;
-let lastWidth = 0;
-let ignoreWindowResizeUntil = 0;
 let repairing = false;
-let recovering = false;
 
 export function repairViewport(): void {
   if (repairing) return;
   repairing = true;
   try {
-    repairViewportNow();
-  } finally {
-    repairing = false;
-  }
-}
-
-function repairViewportNow(): void {
-  const shellNode = appShell();
-  const viewport = window.visualViewport;
-  const plan = planViewportRepair({
-    allowDocumentScroll: document.querySelector(".marketing-root") != null,
-    editing: isTextEditing(document.activeElement),
-    keyboardOpen: keyboardOpen(),
-    recovering,
-    settled: !isTextEditing(document.activeElement) && Date.now() >= ignoreWindowResizeUntil,
-    stableHeight,
-    visibleHeight: visibleHeight(),
-    shellHeight: shellNode ? Math.round(shellNode.getBoundingClientRect().height) : 0,
-    scrollY: Math.round(window.scrollY),
-    offsetTop: viewport?.offsetTop ?? 0,
-  });
-  stableHeight = plan.stableHeight;
-  recovering = plan.recovering;
-  if (plan.offsetTop > 0) {
-    document.documentElement.style.setProperty("--vv-offset", `${Math.round(plan.offsetTop)}px`);
-  } else {
-    document.documentElement.style.removeProperty("--vv-offset");
-  }
-  if (plan.lockHeight != null) {
-    shellNode?.style.removeProperty("height");
-    shellNode?.style.removeProperty("min-height");
-    document.documentElement.style.setProperty("--app-height", `${plan.lockHeight}px`);
-  } else {
-    document.documentElement.style.removeProperty("--app-height");
-  }
-  if (!plan.resetScroll && plan.lockHeight == null && plan.offsetTop <= 0) return;
-  if (plan.resetScroll) {
+    const box = visibleBox();
+    const plan = planViewportRepair({
+      allowDocumentScroll: document.querySelector(".marketing-root") != null,
+      editing: isTextEditing(document.activeElement),
+      visibleHeight: box.height,
+      scrollY: Math.round(window.scrollY),
+      offsetTop: box.offsetTop,
+    });
+    if (plan.offsetTop > 0) {
+      document.documentElement.style.setProperty("--vv-offset", `${Math.round(plan.offsetTop)}px`);
+    } else {
+      document.documentElement.style.removeProperty("--vv-offset");
+    }
+    if (plan.lockHeight != null) {
+      document.documentElement.style.setProperty("--app-height", `${plan.lockHeight}px`);
+    } else {
+      document.documentElement.style.removeProperty("--app-height");
+    }
+    if (!plan.resetScroll) return;
     window.scrollTo(0, 0);
     document.documentElement.scrollTop = 0;
     document.body.scrollTop = 0;
@@ -215,25 +105,9 @@ function repairViewportNow(): void {
       window.scrollTo(0, 1);
       window.scrollTo(0, 0);
     }
+  } finally {
+    repairing = false;
   }
-  }
-
-function onWindowResize(): void {
-  const width = window.innerWidth;
-  const widthChanged = lastWidth > 0 && Math.abs(width - lastWidth) > 40;
-  if (widthChanged) lastWidth = width;
-  const next = planWindowResize({
-    allowDocumentScroll: document.querySelector(".marketing-root") != null,
-    editing: isTextEditing(document.activeElement),
-    keyboardOpen: keyboardOpen(),
-    recovering,
-    ignore: Date.now() < ignoreWindowResizeUntil,
-    visibleHeight: visibleHeight(),
-    stableHeight,
-    widthChanged,
-  });
-  if (next != null) stableHeight = next;
-  repairViewport();
 }
 
 let frame = 0;
@@ -256,53 +130,41 @@ export function scheduleViewportPin(): void {
   };
   run();
   frame = window.requestAnimationFrame(run);
-  for (const delay of [80, 280, 600, 900]) {
+  for (const delay of [80, 280, 600]) {
     timers.push(window.setTimeout(run, delay));
   }
 }
 
 function onFocusIn(event: FocusEvent): void {
   if (!isTextEditing(event.target)) return;
-  // Keep the remembered full height. The shell follows the visible slice
-  // only while this field's keyboard is actually open.
-  recovering = true;
   scheduleViewportPin();
 }
 
 function onFocusOut(): void {
-  ignoreWindowResizeUntil = Date.now() + 800;
-  scheduleViewportPin();
-}
-
-function onOrientation(): void {
-  // A real rotation also fires resize with a new width, and that replaces the
-  // remembered height. Zeroing it here drops the full height when the keyboard
-  // resize is reported as an orientation change.
   scheduleViewportPin();
 }
 
 /** Installed once for the life of the page. Marketing scroll is left alone. */
 export function installViewportPin(): () => void {
-  lastWidth = window.innerWidth;
-  const onScroll = () => {
+  const onChange = () => {
     repairViewport();
   };
-  window.addEventListener("scroll", onScroll, { passive: true });
-  window.addEventListener("resize", onWindowResize);
-  window.addEventListener("orientationchange", onOrientation);
+  window.addEventListener("scroll", onChange, { passive: true });
+  window.addEventListener("resize", onChange);
+  window.addEventListener("orientationchange", scheduleViewportPin);
   document.addEventListener("focusin", onFocusIn);
   document.addEventListener("focusout", onFocusOut);
-  window.visualViewport?.addEventListener("scroll", onScroll);
+  window.visualViewport?.addEventListener("scroll", onChange);
   window.visualViewport?.addEventListener("resize", scheduleViewportPin);
   scheduleViewportPin();
   return () => {
     cancelScheduledViewportPin();
-    window.removeEventListener("scroll", onScroll);
-    window.removeEventListener("resize", onWindowResize);
-    window.removeEventListener("orientationchange", onOrientation);
+    window.removeEventListener("scroll", onChange);
+    window.removeEventListener("resize", onChange);
+    window.removeEventListener("orientationchange", scheduleViewportPin);
     document.removeEventListener("focusin", onFocusIn);
     document.removeEventListener("focusout", onFocusOut);
-    window.visualViewport?.removeEventListener("scroll", onScroll);
+    window.visualViewport?.removeEventListener("scroll", onChange);
     window.visualViewport?.removeEventListener("resize", scheduleViewportPin);
   };
 }

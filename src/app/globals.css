@@ -410,11 +410,11 @@ select option {
 }
 
 .app-shell {
-  /* Fixed to the screen. --app-height is the full height from before the
-     keyboard, or the visible slice while the keyboard is open. --vv-offset
-     follows that slice so the shell (and the tab bar inside it) stay on the
-     visible screen. A dvh minimum is what iOS leaves stuck at the keyboard
-     height, so the shell does not use one. */
+  /* The visible viewport. --app-height is visualViewport.height and
+     --vv-offset is visualViewport.offsetTop, so the tab bar stays on the
+     bottom edge the user can see. A remembered taller height draws the bar
+     past a short viewport. A dvh minimum is what iOS leaves stuck short, so
+     the shell does not use one. */
   position: fixed;
   top: var(--vv-offset, 0px);
   left: 0;
