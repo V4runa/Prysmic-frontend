@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import GlassPanel from "../components/GlassPanel";
@@ -51,7 +52,7 @@ export default function HabitsPage() {
   const lastCheckDate = useRef<string>(today);
 
   useEffect(() => {
-    if (isError) setError("Failed to load contracts");
+    setError(isError ? "Failed to load contracts" : "");
   }, [isError]);
 
   useEffect(() => {
@@ -121,28 +122,27 @@ export default function HabitsPage() {
   };
 
   const cardVariants = {
-    hidden: { opacity: 0, y: 10 },
+    hidden: { opacity: 0 },
     visible: (i: number) => ({
       opacity: 1,
-      y: 0,
-      transition: { delay: i * 0.04 },
+      transition: { delay: i * 0.04, duration: 0.2 },
     }),
   };
 
   return (
     <PageTransition>
-      <div className="w-full app-page-h flex flex-col items-center px-3 sm:px-6 md:px-10 xl:px-12 2xl:px-20 pt-3 sm:pt-4 pb-3 sm:pb-4 gap-4 sm:gap-6">
+      <div data-app-route="/habits" className="w-full app-page-h flex flex-col items-center px-3 sm:px-6 md:px-10 xl:px-12 2xl:px-20 pt-3 sm:pt-4 pb-3 sm:pb-4 gap-4 sm:gap-6">
       <GlassPanel className="app-workspace flex h-full min-h-0 flex-col gap-4 sm:gap-6">
-        <div data-tour="contracts-heading" className="flex items-center justify-between flex-wrap gap-4">
-          <div>
-            <h2 data-tour-heading tabIndex={-1} className="text-slate-100 text-2xl sm:text-3xl font-bold tracking-wide outline-none">Your Contracts</h2>
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+          <div className="min-w-0">
+            <h2 className="text-slate-100 text-2xl sm:text-3xl font-bold tracking-wide">Your Contracts</h2>
             <p className="text-slate-400 text-sm sm:text-base">Personal commitments you can check in on.</p>
           </div>
           <motion.button
             {...tactile}
-            data-tour={habits.length === 0 && !isLoading ? "contracts-create" : undefined}
+            data-tour="contracts-create"
             onClick={() => router.push("/habits/new")}
-            className="px-3 sm:px-4 py-2 text-cyan-300 border border-cyan-400/30 hover:bg-cyan-400/10 hover:shadow-[0_0_18px_rgba(103,232,249,0.25)] rounded-md text-sm sm:text-base transition-shadow"
+            className="shrink-0 self-start sm:self-center px-3 sm:px-4 py-2 text-cyan-300 border border-cyan-400/30 hover:bg-cyan-400/10 hover:shadow-[0_0_18px_rgba(103,232,249,0.25)] rounded-md text-sm sm:text-base transition-shadow"
           >
             + New Contract
           </motion.button>
@@ -170,7 +170,7 @@ export default function HabitsPage() {
                 className="wide-grid-contracts grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-5 lg:grid-cols-3"
               >
                 {habits.length === 0 ? (
-                  <p className="col-span-full px-2 py-8 text-center text-slate-400">
+                  <p data-tour-keep="" data-tour-quiet="" className="col-span-full px-2 py-8 text-center text-slate-400">
                     No contracts yet. A small promise is enough to begin.
                   </p>
                 ) : null}
@@ -188,13 +188,14 @@ export default function HabitsPage() {
                     variants={cardVariants}
                     initial="hidden"
                     animate="visible"
-                    whileTap={{ scale: 0.99 }}
-                    transition={{ type: "spring", stiffness: 300, damping: 24 }}
-                    onClick={() => router.push(`/habits/${habit.id}`)}
-                    className={`glass-sheen card-lift group relative flex flex-col gap-3 rounded-2xl p-4 sm:p-5 cursor-pointer overflow-hidden backdrop-blur-md border ${
+                    className={`glass-sheen group relative overflow-hidden rounded-2xl border backdrop-blur-md ${
                       isTodayChecked ? c.cardChecked : c.cardIdle
                     }`}
                   >
+                    <Link
+                      href={`/habits/${habit.id}`}
+                      className="relative z-10 flex flex-col gap-3 p-4 sm:p-5"
+                    >
                     {/* 🎆 Completion Burst */}
                     {animating && (
                       <>
@@ -261,8 +262,9 @@ export default function HabitsPage() {
                         </span>
                       </div>
                     )}
+                    </Link>
 
-                    {/* ✅ Check Button */}
+                    {/* Check control sits outside the link so one press does not also open the habit. */}
                     {isTodayChecked ? (
                       // Completed: a non-destructive badge. Tapping it falls
                       // through to the card click, which opens the detail view
