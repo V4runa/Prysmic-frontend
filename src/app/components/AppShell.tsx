@@ -190,7 +190,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
           recedes into ambience behind dense content while still breathing.
           Today's mood, when there is one, lays a soft wash on top of that —
           light in the room, not a new theme. */}
-      <div className="no-print fixed inset-0 -z-10 pointer-events-none">
+      <div className="no-print absolute inset-0 -z-10 pointer-events-none">
         <div className="absolute inset-0 bg-[#06070a]/55" />
         <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(6,7,10,0)_35%,rgba(6,7,10,0.72)_100%)]" />
         <div
@@ -201,7 +201,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       </div>
 
       {/* Top Navigation Bar */}
-      <div className={`app-header no-print fixed top-0 left-0 right-0 flex items-center justify-between gap-3 border-b border-white/10 bg-white/5 px-4 shadow-sm backdrop-blur-lg select-none ${tour.overlay ? "z-[90]" : "z-50"}`}>
+      <div className={`app-header no-print absolute top-0 left-0 right-0 flex items-center justify-between gap-3 border-b border-white/10 bg-white/5 px-4 shadow-sm backdrop-blur-lg select-none ${tour.overlay ? "z-[90]" : "z-50"}`}>
         <div className="flex min-w-0 flex-1 flex-col justify-center gap-1 sm:flex-none sm:flex-row sm:items-center sm:gap-4 lg:gap-6">
           <h1 className="shrink-0 cursor-default text-lg font-bold leading-none tracking-wide sm:text-xl">
             Prysmic
@@ -282,7 +282,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
 
       {/* Native-style Bottom Tab Bar (mobile only) */}
       <nav
-        className={`app-bottom-nav no-print sm:hidden fixed bottom-0 left-0 right-0 flex items-stretch select-none overflow-x-auto overscroll-x-contain scrollbar-hidden border-t border-white/10 bg-[#0b0c0f]/80 backdrop-blur-lg ${
+        className={`app-bottom-nav no-print sm:hidden absolute bottom-0 left-0 right-0 flex items-stretch select-none overflow-x-auto overscroll-x-contain scrollbar-hidden border-t border-white/10 bg-[#0b0c0f]/80 backdrop-blur-lg ${
           tour.overlay ? "z-[90] pointer-events-none" : "z-50"
         }`}
         aria-label="Primary"
