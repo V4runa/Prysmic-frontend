@@ -16,6 +16,8 @@ import { resolveMoodVisual } from "../lib/moodColors";
 import { useLogicalToday } from "../hooks/usePreferences";
 import { calendarQueryKey } from "../hooks/useCalendar";
 import { MoodOption, useMoodOptions } from "../hooks/useMoodOptions";
+import { setMoodRoomPreview } from "../hooks/useMoodRoom";
+import { useTour } from "../tour/TourProvider";
 
 enum MoodPhase {
   PICK = "pick",
@@ -56,6 +58,7 @@ const normalizeMoods = (moods: MoodEntry[]): MoodEntry[] =>
 
 export default function MoodPage() {
   const queryClient = useQueryClient();
+  const tour = useTour();
   const searchParams = useSearchParams();
   const focusDay = calendarDayFromSearch(searchParams.toString());
   const [phase, setPhase] = useState<MoodPhase>(MoodPhase.PICK);
@@ -65,6 +68,8 @@ export default function MoodPage() {
   const phaseLocked = useRef(false);
 
   const todayKey = useLogicalToday();
+
+  useEffect(() => () => setMoodRoomPreview(null), []);
 
   const {
     data: moodsRaw = [],
@@ -78,7 +83,7 @@ export default function MoodPage() {
   // Warm the mood palette in parallel with /moods. MoodPicker reads the same
   // cache key, so by the time the picker mounts the options are already here
   // instead of kicking off a second, sequential request.
-  useMoodOptions();
+  const moodOptions = useMoodOptions();
 
   const timeline = useMemo(() => normalizeMoods(moodsRaw), [moodsRaw]);
   const todayEntry = useMemo(
@@ -114,6 +119,7 @@ export default function MoodPage() {
   // 🎭 When a mood is picked
   const handleMoodSelect = (mood: MoodOption) => {
     phaseLocked.current = true;
+    setMoodRoomPreview(mood.color);
     setSelectedMood(mood);
     setPhase(MoodPhase.REFLECT);
   };
@@ -124,12 +130,14 @@ export default function MoodPage() {
   // failures (cold starts / flaky network) before giving up.
   const beginChange = () => {
     phaseLocked.current = true;
+    setMoodRoomPreview(null);
     setReplacing(true);
     setSelectedMood(null);
     setPhase(MoodPhase.PICK);
   };
 
   const cancelChange = () => {
+    setMoodRoomPreview(null);
     setReplacing(false);
     setSelectedMood(null);
     setPhase(MoodPhase.TIMELINE);
@@ -193,7 +201,9 @@ export default function MoodPage() {
     queryClient.invalidateQueries({ queryKey: calendarQueryKey });
   };
 
-  if (loading) {
+  // The palette is what the page shows a new person. Don't hold that grid
+  // behind the history request when the options are already here.
+  if (loading && moodOptions.isLoading) {
     return (
       <PageTransition>
         <div className="flex app-page-h items-center justify-center text-slate-400">
@@ -210,17 +220,20 @@ export default function MoodPage() {
 
   return (
     <PageTransition>
-      <div className={outerClass}>
+      <div data-app-route="/moods" className={outerClass}>
         <GlassPanel className={panelClass}>
           <AnimatePresence mode="wait">
             {/* 🌞 Pick Phase */}
-            {phase === MoodPhase.PICK && (
+            {phase === MoodPhase.PICK && todayEntry && !replacing ? (
+              <div key="mood-quiet" className="h-full w-full flex-1" />
+            ) : null}
+            {phase === MoodPhase.PICK && (!todayEntry || replacing) && (
               <motion.div
                 key="picker"
-                initial={{ opacity: 0, y: 10 }}
+                initial={tour.overlay ? false : { opacity: 0, y: 10 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -10 }}
-                transition={{ duration: 0.8, ease: "easeInOut" }}
+                exit={tour.overlay ? { opacity: 1 } : { opacity: 0, y: -10 }}
+                transition={tour.overlay ? { duration: 0 } : { duration: 0.8, ease: "easeInOut" }}
                 className="w-full h-full flex-1"
               >
                 <MoodPicker
@@ -254,13 +267,13 @@ export default function MoodPage() {
             )}
 
             {/* 📈 Timeline Phase */}
-            {phase === MoodPhase.TIMELINE && (
+            {phase === MoodPhase.TIMELINE ? (
               <motion.div
                 key="timeline"
-                initial={{ opacity: 0, y: 20 }}
+                initial={tour.overlay ? false : { opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0 }}
-                transition={{ duration: 1.0, ease: "easeOut" }}
+                exit={tour.overlay ? { opacity: 1 } : { opacity: 0 }}
+                transition={tour.overlay ? { duration: 0 } : { duration: 1.0, ease: "easeOut" }}
                 className="h-full min-h-0 w-full min-w-0 flex-1"
               >
                 <MoodTimeline
@@ -270,7 +283,7 @@ export default function MoodPage() {
                   onSaveTodayNote={todayEntry ? saveTodayNote : undefined}
                 />
               </motion.div>
-            )}
+            ) : null}
           </AnimatePresence>
 
           {error && (

@@ -20,6 +20,12 @@ export const UPDATE_KIND_LABELS: Record<UpdateKind, string> = {
   fixed: "Fixed",
 };
 
+/** Optional quiet link on an entry. In-app paths only. */
+export type UpdateAction = {
+  label: string;
+  href: string;
+};
+
 export type ProductUpdate = {
   /** Stable id. Do not reuse or rename an id after it ships. */
   id: string;
@@ -31,7 +37,22 @@ export type ProductUpdate = {
   summary: string;
   /** One-time card the first time someone opens the app after this entry. */
   highlight?: boolean;
+  /** A plain text link, such as "Try it now". Omit when there is nowhere to go. */
+  action?: UpdateAction;
 };
+
+/**
+ * An in-app link, or null when the entry has none or the href is not a path.
+ * Future entries can set `action` without a new field.
+ */
+export function readUpdateAction(entry: {
+  action?: { label?: string; href?: string } | null;
+}): UpdateAction | null {
+  const label = entry.action?.label?.trim() ?? "";
+  const href = entry.action?.href?.trim() ?? "";
+  if (!label || !href.startsWith("/") || href.startsWith("//")) return null;
+  return { label, href };
+}
 
 export type PlannedUpdate = {
   id: string;
@@ -40,6 +61,24 @@ export type PlannedUpdate = {
 };
 
 export const productUpdates = [
+  {
+    id: "guided-tour",
+    date: "2026-11-19",
+    kind: "new",
+    title: "A tour of Prysmic",
+    summary:
+      "A short tour shows you notes, tasks, contracts, the calendar, and moods. You can start it again anytime from Settings.",
+    action: { label: "Start the tour", href: "/notes?tour=1" },
+  },
+  {
+    id: "mood-colors-the-room",
+    date: "2026-11-19",
+    kind: "new",
+    title: "Your mood colors the room",
+    summary:
+      "Log a mood for today and the notebook takes on that color until your day rolls over. If you have not logged one, nothing changes.",
+    action: { label: "Try it now", href: "/moods" },
+  },
   {
     id: "contract-record",
     date: "2026-11-18",
@@ -174,7 +213,7 @@ export const productUpdates = [
     kind: "new",
     title: "Settings",
     summary:
-      "You can change your password, update your email and confirm the new address, and pick an avatar. You can also choose the page that opens after login, a 12- or 24-hour clock, and the hour when your habit and mood day rolls over.",
+      "You can change your password, update your email and confirm the new address, and pick an avatar. You can also choose the page that opens after login, a 12- or 24-hour clock, and the hour when your contract and mood day rolls over.",
   },
   {
     id: "privacy-and-terms",
@@ -190,7 +229,7 @@ export const productUpdates = [
     kind: "new",
     title: "Delete your account",
     summary:
-      "You can delete your account from Settings. You confirm with your current password and the word DELETE, and your notes, tags, habits, tasks, and moods are removed.",
+      "You can delete your account from Settings. You confirm with your current password and the word DELETE, and your notes, tags, contracts, tasks, and moods are removed.",
   },
 ] as const satisfies readonly ProductUpdate[];
 
@@ -249,6 +288,7 @@ export type PublicChangelogEntry = {
   title: string;
   summary: string;
   highlight: boolean;
+  action: UpdateAction | null;
 };
 
 export type PublicChangelogPlan = {
@@ -272,6 +312,7 @@ export function toPublicChangelog(): PublicChangelog {
       title: entry.title,
       summary: entry.summary,
       highlight: entry.highlight === true,
+      action: readUpdateAction(entry),
     })),
     comingSoon: comingSoon.map((item) => ({
       id: item.id,

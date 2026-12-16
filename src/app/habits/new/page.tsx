@@ -7,6 +7,8 @@ import { useQueryClient } from "@tanstack/react-query";
 import GlassPanel from "../../components/GlassPanel";
 import PageTransition from "../../components/PageTransition";
 import { apiFetch } from "../../hooks/useApi";
+import { calendarQueryKey } from "../../hooks/useCalendar";
+import { saveDeadline } from "../../lib/saveDeadline";
 import { contractDescriptionFromNote } from "../../lib/noteMarkdown";
 import {
   apiErrorMentionsField,
@@ -73,12 +75,14 @@ export default function NewHabitPage() {
     setForm((prev) => ({ ...prev, [field]: value }));
   };
 
-  const finishCreate = async (payload: Record<string, unknown>) => {
+  const finishCreate = async (payload: Record<string, unknown>, signal: AbortSignal) => {
     await apiFetch("/habits", {
       method: "POST",
       body: JSON.stringify(payload),
+      signal,
     });
     queryClient.invalidateQueries({ queryKey: ["habits"] });
+    queryClient.invalidateQueries({ queryKey: calendarQueryKey });
     if (originNoteId != null) {
       queryClient.invalidateQueries({ queryKey: ["notes"] });
       queryClient.invalidateQueries({ queryKey: ["note", String(originNoteId)] });
@@ -90,15 +94,16 @@ export default function NewHabitPage() {
     if (!form.name.trim()) return setError("Name is required");
     const payload: Record<string, unknown> = { ...form };
     if (originNoteId != null) payload.originNoteId = originNoteId;
+    const deadline = saveDeadline();
     try {
-      await finishCreate(payload);
+      await finishCreate(payload, deadline.signal);
     } catch (err) {
       if (originNoteId != null && apiErrorMentionsField(err, "originNoteId")) {
         try {
-          await finishCreate({ ...form });
+          await finishCreate({ ...form }, deadline.signal);
           return;
         } catch {
-          setError("Something went wrong while forging your contract.");
+          setError("That contract didn't save. Try again.");
           return;
         }
       }
@@ -107,7 +112,9 @@ export default function NewHabitPage() {
         setError("Note not found.");
         return;
       }
-      setError("Something went wrong while forging your contract.");
+      setError("That contract didn't save. Try again.");
+    } finally {
+      deadline.clear();
     }
   };
 
@@ -117,7 +124,7 @@ export default function NewHabitPage() {
         <GlassPanel className="w-full max-w-[1400px] flex flex-col gap-4 sm:gap-6 h-full min-h-0">
           <div className="flex flex-col gap-1 sm:flex-row sm:justify-between sm:items-center">
             <h2 className="text-slate-100 text-2xl sm:text-3xl font-bold tracking-wide">Forge a New Contract</h2>
-            <p className="text-slate-400 text-sm sm:text-base">Name the habit and why you want to keep it.</p>
+            <p className="text-slate-400 text-sm sm:text-base">Name the contract and why you want to keep it.</p>
           </div>
           {originTitle && originNoteId != null && (
             <p className="text-sm text-slate-400">
@@ -172,7 +179,7 @@ export default function NewHabitPage() {
                 <TextArea
                   id="new-habit-description"
                   rows={2}
-                  placeholder="What does this habit involve? (optional)"
+                  placeholder="What does this contract involve? (optional)"
                   value={form.description}
                   onChange={(e) => handleChange("description", e.target.value)}
                 />

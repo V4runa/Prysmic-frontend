@@ -22,7 +22,6 @@ import MissingRecord from "../components/MissingRecord";
 import { isNoteNotFound, parseOriginNoteId } from "../notes/noteMenu";
 import { parseTagIds, tagFilterHref, taskMatchesTag } from "../lib/tagQuery";
 import { motion, AnimatePresence } from "framer-motion";
-
 export default function TasksPage() {
   const router = useRouter();
   const pathname = usePathname();
@@ -201,7 +200,7 @@ export default function TasksPage() {
 
   return (
     <PageTransition>
-      <div className="w-full app-page-h flex flex-col items-center px-3 sm:px-6 md:px-10 xl:px-12 2xl:px-20 pt-3 sm:pt-4 pb-3 sm:pb-4 gap-4 sm:gap-6">
+      <div data-app-route="/tasks" className="w-full app-page-h flex flex-col items-center px-3 sm:px-6 md:px-10 xl:px-12 2xl:px-20 pt-3 sm:pt-4 pb-3 sm:pb-4 gap-4 sm:gap-6">
         <GlassPanel className="app-workspace flex h-full min-h-0 flex-col gap-4 sm:gap-6 max-sm:overflow-y-auto max-sm:app-scroll">
           <div className="flex justify-between items-center flex-wrap gap-4">
             <div className="flex items-center gap-4">
@@ -225,7 +224,7 @@ export default function TasksPage() {
           </div>
 
           {/* Traditional tab-style nav */}
-          <div className="flex border-b border-white/10 text-white overflow-x-auto">
+          <div className="flex overflow-x-auto overflow-y-hidden border-b border-white/10 text-white scrollbar-hidden">
             {["active", "completed", "archived"].map((tab) => (
               <motion.button
                 key={tab}
@@ -313,7 +312,7 @@ export default function TasksPage() {
                           {filtering
                             ? "No tasks match your filters."
                             : activeTab === "active"
-                            ? "No active tasks. Create one above!"
+                            ? "No tasks yet. Add one above when you want to."
                             : activeTab === "completed"
                             ? "No completed tasks yet."
                             : "No archived tasks."}

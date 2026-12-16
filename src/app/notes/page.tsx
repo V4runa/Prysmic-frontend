@@ -31,7 +31,6 @@ import { parseTagIds, tagFilterHref } from "../lib/tagQuery";
 import TagChipRow from "../components/TagChipRow";
 import NoteActionsMenu from "../components/NoteActionsMenu";
 import { notesForList, type OriginatedTaskRef } from "./noteMenu";
-
 interface Note {
   id: number;
   title: string;
@@ -187,7 +186,7 @@ export default function NotesOverviewPage() {
 
   return (
     <PageTransition>
-    <div className="w-full app-page-h flex flex-col items-center px-3 sm:px-6 md:px-10 xl:px-12 2xl:px-20 pt-3 sm:pt-4 pb-3 sm:pb-4">
+    <div data-app-route="/notes" className="w-full app-page-h flex flex-col items-center px-3 sm:px-6 md:px-10 xl:px-12 2xl:px-20 pt-3 sm:pt-4 pb-3 sm:pb-4">
     <div
       className={clsx(
         "flex h-full min-h-0 w-full flex-col gap-4 sm:gap-6 xl:flex-row",
@@ -291,7 +290,8 @@ export default function NotesOverviewPage() {
               <motion.div {...tactile} className="inline-flex">
                 <Link
                   href="/tags"
-                  className="tap-target flex items-center gap-1.5 px-3 py-2 text-slate-300 rounded-md border border-white/10 hover:bg-white/10 transition-colors text-sm"
+                  data-tour-keep=""
+                  className="tap-target flex items-center gap-1.5 px-3 py-2 rounded-md border border-white/10 text-slate-300 hover:bg-white/10 transition-colors text-sm"
                 >
                   <Tag className="h-4 w-4" />
                   <span className="hidden sm:inline">Manage tags</span>
@@ -300,6 +300,7 @@ export default function NotesOverviewPage() {
               <motion.div {...tactile} className="inline-flex">
                 <Link
                   href="/notes/new"
+                  data-tour="notes-create"
                   className="tap-target inline-flex items-center justify-center px-5 py-2 bg-cyan-400/10 hover:bg-cyan-400/20 text-cyan-300 rounded-md border border-cyan-300/20 hover:shadow-[0_0_18px_rgba(103,232,249,0.2)] transition-shadow text-sm"
                 >
                   + New Note
@@ -390,6 +391,7 @@ export default function NotesOverviewPage() {
             </div>
           )}
 
+          <div className="flex min-h-0 flex-1 flex-col">
           {loading ? (
             <div className="flex-1 flex items-center justify-center">
               <Spinner label="Gathering your thoughts..." />
@@ -400,10 +402,12 @@ export default function NotesOverviewPage() {
             </div>
           ) : filteredNotes.length === 0 ? (
             <div className="flex-1 flex items-center justify-center">
-              <p className="text-slate-400 text-center text-lg">
+              <p data-tour-quiet="" className="text-slate-400 text-center text-lg">
                 {archived && activeTagIds.length === 0
                   ? "No archived notes."
-                  : "No notes match your filter."}
+                  : activeTagIds.length > 0
+                    ? "No notes match your filter."
+                    : "Nothing written yet. A note can be a sentence, or a whole page."}
               </p>
             </div>
           ) : (
@@ -517,6 +521,7 @@ export default function NotesOverviewPage() {
               </div>
             </div>
           )}
+          </div>
         </GlassPanel>
       </main>
     </div>

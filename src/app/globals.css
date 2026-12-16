@@ -32,6 +32,26 @@
   scrollbar-width: none; /* Firefox */
 }
 
+/* The highlighted destination follows the page that is actually in the DOM,
+   so it cannot lag a route change by a frame. */
+.app-header a[data-nav-link],
+.app-bottom-nav a[data-nav-link] {
+  color: rgb(203 213 225);
+}
+.app-bottom-nav a[data-nav-link] {
+  color: rgb(148 163 184);
+}
+html:has([data-app-route="/notes"]) a[data-nav-link][href="/notes"],
+html:has([data-app-route="/tasks"]) a[data-nav-link][href="/tasks"],
+html:has([data-app-route="/habits"]) a[data-nav-link][href="/habits"],
+html:has([data-app-route="/calendar"]) a[data-nav-link][href="/calendar"],
+html:has([data-app-route="/moods"]) a[data-nav-link][href="/moods"],
+html:has([data-app-route="/tags"]) a[data-nav-link][href="/tags"],
+html:has([data-app-route="/settings"]) a[data-nav-link][href="/settings"],
+html:has([data-app-route="/account"]) a[data-nav-link][href="/settings"] {
+  color: rgb(103 232 249);
+}
+
 /* --- Design Tokens --- */
 :root {
   --background: linear-gradient(to bottom right, #0b0c0f, #13161a);
@@ -64,9 +84,9 @@
 }
 
 /* Height available to a page between the top bar and bottom nav.
-   Uses dvh so mobile browser chrome (URL bar) doesn't clip content. */
+   Follows the shell height when the keyboard pin sets one, otherwise dvh. */
 .app-page-h {
-  height: calc(100dvh - var(--header-h) - var(--bottomnav-h) - var(--verify-banner-h));
+  height: calc(var(--app-height, 100dvh) - var(--header-h) - var(--bottomnav-h) - var(--verify-banner-h));
 }
 
 /* List and workspace pages. 1440 and 1920 keep the 1400px column they
@@ -223,10 +243,21 @@
 }
 
 /* --- Base Styles --- */
-body {
-  height: 100%;
+/* The canvas stays the app's dark color. A light-mode system theme used to
+   paint the gap under a short shell white. Percentage height is avoided: on
+   iOS it can stay at the keyboard height until a reload. */
+html {
+  background: #0b0c0f;
+  color-scheme: dark;
   overflow: hidden;
-  background: var(--background);
+  overscroll-behavior: none;
+}
+
+body {
+  min-height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #0b0c0f;
   color: var(--foreground);
   font-family: var(--font-inter), sans-serif;
   font-weight: 400;
@@ -372,6 +403,88 @@ select option {
     0 12px 32px -16px rgba(0, 0, 0, 0.5);
 }
 
+/* Today's mood, as room light.
+   One flat gradient. No blur and no filter — those flickered on Android
+   Chrome. The pools fade out before the middle of the page, so notes,
+   tags, and buttons sit on the thin veil only. Channels animate because
+   they are registered custom properties; opacity fades the light in and out. */
+@property --mood-room-r {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+@property --mood-room-g {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+@property --mood-room-b {
+  syntax: "<number>";
+  inherits: true;
+  initial-value: 0;
+}
+
+.app-shell {
+  /* At scale 1, --app-height is visualViewport.height and --vv-offset is
+     its offsetTop, so the tab bar stays on the visible bottom. Pinch zoom
+     clears both and leaves 100dvh, the full layout. A dvh minimum is what
+     iOS leaves stuck short, so the shell does not use one. */
+  position: fixed;
+  top: var(--vv-offset, 0px);
+  left: 0;
+  right: 0;
+  width: 100%;
+  height: var(--app-height, 100dvh);
+  transition:
+    --mood-room-r 1.6s ease,
+    --mood-room-g 1.6s ease,
+    --mood-room-b 1.6s ease;
+}
+
+.mood-room-wash {
+  opacity: 0;
+  background:
+    radial-gradient(
+      130% 46% at 50% -16%,
+      rgba(var(--mood-room-r), var(--mood-room-g), var(--mood-room-b), var(--mood-room-pool)) 0%,
+      transparent 68%
+    ),
+    radial-gradient(
+      130% 32% at 50% 118%,
+      rgba(var(--mood-room-r), var(--mood-room-g), var(--mood-room-b), var(--mood-room-pool-bottom)) 0%,
+      transparent 70%
+    ),
+    linear-gradient(
+      rgba(var(--mood-room-r), var(--mood-room-g), var(--mood-room-b), var(--mood-room-veil)),
+      rgba(var(--mood-room-r), var(--mood-room-g), var(--mood-room-b), var(--mood-room-veil))
+    );
+  transition: opacity 1.6s ease;
+}
+
+.mood-room-wash[data-lit="true"] {
+  opacity: 1;
+}
+
+.app-header,
+.app-bottom-nav {
+  transition:
+    border-color 1.6s ease,
+    box-shadow 1.6s ease;
+}
+
+[data-mood-lit] .app-header {
+  border-bottom-color: rgba(var(--mood-room-r), var(--mood-room-g), var(--mood-room-b), var(--mood-room-edge));
+  box-shadow:
+    0 1px 2px 0 rgb(0 0 0 / 0.05),
+    inset 0 0 36px rgba(var(--mood-room-r), var(--mood-room-g), var(--mood-room-b), var(--mood-room-chrome));
+}
+
+[data-mood-lit] .app-bottom-nav {
+  border-top-color: rgba(var(--mood-room-r), var(--mood-room-g), var(--mood-room-b), var(--mood-room-edge));
+  box-shadow: inset 0 0 28px
+    rgba(var(--mood-room-r), var(--mood-room-g), var(--mood-room-b), var(--mood-room-chrome));
+}
+
 /* Reveal hover-gated affordances (remove buttons, quick-add "+", etc.) on
    touch devices, where :hover never fires and the control would otherwise be
    permanently invisible. Pair with `opacity-0 group-hover:opacity-100`. */
@@ -394,6 +507,21 @@ select option {
   box-shadow:
     0 0 0 2px rgba(11, 12, 15, 0.9),
     0 0 0 4px rgba(103, 232, 249, 0.5);
+}
+
+/* The tour heading is focused for keyboard users, but it is not a control. */
+#tour-heading:focus,
+#tour-heading:focus-visible {
+  box-shadow: none;
+  outline: none;
+}
+
+/* Where focus lands when the tour closes. It is not a control, so the
+   programmatic focus must not draw the keyboard ring. */
+[data-tour-return]:focus,
+[data-tour-return]:focus-visible {
+  outline: none;
+  box-shadow: none;
 }
 
 /* Form controls with .focus-band handle their own glow. */
@@ -561,6 +689,7 @@ html:has(.marketing-root),
 html:has(.marketing-root) body {
   height: auto;
   overflow: auto;
+  overscroll-behavior: auto;
   color-scheme: dark;
   /* Keep the public site dark even when the OS prefers light. The app's own
      light-scheme variables must not wash this document out. */
@@ -605,6 +734,15 @@ html:has(.marketing-root) body {
     overflow: visible !important;
     background: #fff !important;
     color: #1c1c1c !important;
+  }
+
+  .app-shell {
+    position: static !important;
+    inset: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
   }
 
   .no-print {

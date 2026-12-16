@@ -7,7 +7,6 @@ import { motion, AnimatePresence } from "framer-motion";
 import { ChevronLeft, ChevronRight, Plus, X } from "lucide-react";
 import PageTransition from "../components/PageTransition";
 import GlassPanel from "../components/GlassPanel";
-import Spinner from "../components/Spinner";
 import { useCalendarFeed, useInvalidateCalendar } from "../hooks/useCalendar";
 import {
   ALL_SOURCES_ON,
@@ -214,12 +213,15 @@ export default function CalendarPage() {
 
   return (
     <PageTransition>
-      <div className="w-full app-page-h flex flex-col items-center px-3 sm:px-6 md:px-10 xl:px-12 2xl:px-20 pt-3 sm:pt-4 pb-3 sm:pb-4">
+      <div
+        data-app-route="/calendar"
+        className="w-full app-page-h flex flex-col items-center px-3 sm:px-6 md:px-10 xl:px-12 2xl:px-20 pt-3 sm:pt-4 pb-3 sm:pb-4"
+      >
         <div className="app-workspace flex h-full min-h-0 gap-4 xl:gap-6">
           {/* Main calendar surface */}
           <GlassPanel className="flex-1 min-h-0 flex flex-col gap-3 sm:gap-4">
             {/* Header */}
-            <div className="flex items-center justify-between gap-2 flex-wrap shrink-0">
+            <div data-tour-keep="" className="flex items-center justify-between gap-2 flex-wrap shrink-0">
               <h2 className="text-lg sm:text-2xl font-bold text-slate-100 tracking-wide">
                 {title}
               </h2>
@@ -261,7 +263,7 @@ export default function CalendarPage() {
             </div>
 
             {/* Legend and lens — the same source toggles apply to the grid and the agenda. */}
-            {!isLoading && !isError && (
+            {!isError && (
               <CalendarFilters value={sources} onChange={changeSources} />
             )}
 
@@ -271,11 +273,7 @@ export default function CalendarPage() {
               onTouchStart={swipe.onTouchStart}
               onTouchEnd={swipe.onTouchEnd}
             >
-              {isLoading ? (
-                <div className="flex-1 flex items-center justify-center">
-                  <Spinner label="Gathering your days..." />
-                </div>
-              ) : isError ? (
+              {isError ? (
                 <div className="flex-1 flex items-center justify-center">
                   <p className="text-rose-400 text-center">Could not load your calendar.</p>
                 </div>

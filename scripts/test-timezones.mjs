@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 const zones = ["America/New_York", "UTC", "Asia/Tokyo"];
 const files = [
     "src/app/lib/date.test.ts",
+    "src/app/lib/moodRoom.test.ts",
     "src/app/lib/contractRecord.test.ts",
   "src/app/lib/calendarDay.test.ts",
   "src/app/calendar/lib/calendarPlacement.test.ts",
@@ -60,9 +61,15 @@ const notes = spawnSync(
     "src/app/lib/tagCreate.test.ts",
     "src/app/lib/tagColors.test.ts",
     "src/app/lib/tagOverflow.test.ts",
-    "src/app/lib/updatesSeen.test.ts",
+      "src/app/lib/updatesSeen.test.ts",
+      "src/app/tour/tourMachine.test.ts",
+      "src/app/tour/tourSeen.test.ts",
+      "src/app/tour/tourPlace.test.ts",
+      "src/app/tour/tourOverlap.test.ts",
+      "src/app/tour/tourFlag.test.ts",
     "src/app/lib/missingRecord.test.ts",
     "src/app/lib/installPrompt.test.ts",
+    "src/app/lib/pinViewport.test.ts",
   ],
   { stdio: "inherit", env: process.env }
 );

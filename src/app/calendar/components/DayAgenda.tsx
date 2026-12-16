@@ -108,13 +108,13 @@ export default function DayAgenda({
 
   return (
     <div className="flex flex-col h-full min-h-0">
-      <div className="flex items-start justify-between gap-2 mb-3">
+      <div data-tour-keep="day" className="flex items-start justify-between gap-2 mb-3">
         <div className="min-w-0">
           <h3 className="text-slate-100 font-semibold leading-tight">{dayLabel(day)}</h3>
           {stats.isPerfect && (
             <span className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-amber-200">
               <Sparkles className="h-3.5 w-3.5" />
-              Perfect day — every habit honoured
+              Perfect day — every contract honoured
             </span>
           )}
         </div>
@@ -265,7 +265,7 @@ export default function DayAgenda({
         {/* Habits */}
         {habits.length > 0 && (
           <section className="flex flex-col gap-1.5">
-            <span className={sectionTitle}>Habits</span>
+            <span className={sectionTitle}>Contracts</span>
             {habits.map((h) => {
               const Icon = habitIconMap[(h.icon as IconKey) ?? "flame"] ?? habitIconMap.flame;
               const toggleHabit = () => {
@@ -367,7 +367,7 @@ export default function DayAgenda({
       </div>
 
       {/* Quick-add task */}
-      <div className="pt-3 mt-3 border-t border-white/10 flex items-center gap-2">
+      <div data-tour-keep="quick" className="pt-3 mt-3 border-t border-white/10 flex items-center gap-2">
         <div className="flex-1 min-w-0">
           <TextField
             value={taskTitle}

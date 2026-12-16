@@ -6,10 +6,12 @@ import { motion, AnimatePresence } from "framer-motion";
 import { format } from "date-fns";
 import clsx from "clsx";
 import { calendarDayHref } from "../lib/calendarDay";
+import { scheduleViewportPin } from "../lib/pinViewport";
 import { localDateKey, prevDayKey } from "../lib/date";
 import { useLogicalToday } from "../hooks/usePreferences";
 import { resolveMoodVisual } from "../lib/moodColors";
 import { TextArea } from "./forms";
+import { useTour } from "../tour/TourProvider";
 
 interface MoodEntry {
   id: number;
@@ -51,6 +53,7 @@ export default function MoodTimeline({
   onSaveTodayNote,
 }: MoodTimelineProps) {
   const today = useLogicalToday();
+  const tour = useTour();
   const finePointer = useFinePointer();
   // Count consecutive logical days that have at least one *organically logged*
   // mood entry, walking backwards from the current logical day.
@@ -78,16 +81,28 @@ export default function MoodTimeline({
     if (!focusDay) return;
     const match = timeline.find((mood) => localDateKey(mood.date) === focusDay);
     if (!match) return;
-    document.getElementById(`mood-${match.id}`)?.scrollIntoView({ block: "center" });
+    const id = `mood-${match.id}`;
+    // Scroll the timeline pane only. scrollIntoView also scrolls the window,
+    // and iOS then leaves that offset in place.
+    const frame = window.requestAnimationFrame(() => {
+      const node = document.getElementById(id);
+      if (!(node instanceof HTMLElement)) return;
+      const scroller = node.closest(".app-scroll");
+      if (!(scroller instanceof HTMLElement)) return;
+      const nodeBox = node.getBoundingClientRect();
+      const box = scroller.getBoundingClientRect();
+      scroller.scrollTop += nodeBox.top - box.top - (box.height - nodeBox.height) / 2;
+    });
+    return () => window.cancelAnimationFrame(frame);
   }, [focusDay, timeline]);
 
   return (
     <div className="app-scroll relative flex h-full min-h-0 w-full min-w-0 flex-col items-center justify-start overflow-y-auto overflow-x-hidden pt-10 pb-24 sm:pt-32 sm:pb-20">
       {/* 🔥 Streak header */}
       <motion.div
-        initial={{ opacity: 0, y: -10 }}
+        initial={tour.overlay ? false : { opacity: 0, y: -10 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.8 }}
+        transition={tour.overlay ? { duration: 0 } : { duration: 0.8 }}
         className="flex flex-col items-center relative z-10 overflow-visible"
       >
         <motion.div
@@ -134,10 +149,11 @@ export default function MoodTimeline({
               <motion.div
                 key={mood.id}
                 id={`mood-${mood.id}`}
-                initial={{ opacity: 0, y: 25 }}
+                initial={tour.overlay ? false : { opacity: 0, y: 25 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0 }}
-                transition={{ delay: i * 0.05 }}
+                transition={tour.overlay ? { duration: 0 } : { delay: i * 0.05 }}
+                data-tour={isToday ? "mood-today" : undefined}
                 className="relative mb-8 grid w-full min-w-0 grid-cols-[3.25rem_1.25rem_minmax(0,1fr)] items-center gap-x-3 sm:mb-12 sm:grid-cols-[4rem_1.25rem_minmax(0,1fr)] sm:gap-x-6"
               >
                 <Link
@@ -234,6 +250,11 @@ function TodayNote({
   const [draft, setDraft] = useState(note ?? "");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!editing) return;
+    return () => scheduleViewportPin();
+  }, [editing]);
 
   if (!editing) {
     return (
