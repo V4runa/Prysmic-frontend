@@ -84,9 +84,10 @@ html:has([data-app-route="/account"]) a[data-nav-link][href="/settings"] {
 }
 
 /* Height available to a page between the top bar and bottom nav.
-   Follows the shell height when the keyboard pin sets one, otherwise dvh. */
+   The keyboard sets --app-height. Otherwise the large viewport, which does
+   not stick at the keyboard height the way 100dvh does on iOS. */
 .app-page-h {
-  height: calc(var(--app-height, 100dvh) - var(--header-h) - var(--bottomnav-h) - var(--verify-banner-h));
+  height: calc(var(--app-height, 100lvh) - var(--header-h) - var(--bottomnav-h) - var(--verify-banner-h));
 }
 
 /* List and workspace pages. 1440 and 1920 keep the 1400px column they
@@ -425,16 +426,16 @@ select option {
 }
 
 .app-shell {
-  /* At scale 1, --app-height is visualViewport.height and --vv-offset is
-     its offsetTop, so the tab bar stays on the visible bottom. Pinch zoom
-     clears both and leaves 100dvh, the full layout. A dvh minimum is what
+  /* Static full height. --app-height and --vv-offset are set only while a
+     text field is focused, so the bar can sit above the keyboard. After
+     blur they are cleared and 100lvh fills the screen. A dvh height is what
      iOS leaves stuck short, so the shell does not use one. */
   position: fixed;
   top: var(--vv-offset, 0px);
   left: 0;
   right: 0;
   width: 100%;
-  height: var(--app-height, 100dvh);
+  height: var(--app-height, 100lvh);
   transition:
     --mood-room-r 1.6s ease,
     --mood-room-g 1.6s ease,

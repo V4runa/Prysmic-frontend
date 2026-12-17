@@ -12,9 +12,9 @@ const full: ViewportRepairInput = {
   scale: 1,
 };
 
-test("the shell matches the visible height, including a short viewport with no keyboard", () => {
+test("a closed keyboard leaves the static shell, and an open one follows the visible slice", () => {
   assert.deepEqual(planViewportRepair(full), {
-    lockHeight: 844,
+    lockHeight: null,
     offsetTop: 0,
     resetScroll: false,
   });
@@ -28,11 +28,13 @@ test("the shell matches the visible height, including a short viewport with no k
   });
   assert.deepEqual(keyboard, { lockHeight: 520, offsetTop: 40, resetScroll: false });
 
-  const short = planViewportRepair({ ...full, visibleHeight: 774 });
-  assert.deepEqual(short, { lockHeight: 774, offsetTop: 0, resetScroll: false });
+  // A short window is a real viewport, not a stale keyboard height.
+  // The shell stays on 100lvh instead of locking a pixel height.
+  const short = planViewportRepair({ ...full, visibleHeight: 774, offsetTop: 0, scrollY: 0 });
+  assert.deepEqual(short, { lockHeight: null, offsetTop: 0, resetScroll: false });
 
-  const grown = planViewportRepair({ ...full, visibleHeight: 844 });
-  assert.equal(grown.lockHeight, 844);
+  const shifted = planViewportRepair({ ...full, visibleHeight: 774, offsetTop: 70, scrollY: 70 });
+  assert.deepEqual(shifted, { lockHeight: null, offsetTop: 0, resetScroll: true });
 });
 
 test("pinch zoom keeps the 1x layout and does not follow the pan", () => {
@@ -47,12 +49,12 @@ test("pinch zoom keeps the 1x layout and does not follow the pan", () => {
     );
   }
   const back = planViewportRepair({ ...full, scale: 1, visibleHeight: 844, offsetTop: 0 });
-  assert.deepEqual(back, { lockHeight: 844, offsetTop: 0, resetScroll: false });
+  assert.deepEqual(back, { lockHeight: null, offsetTop: 0, resetScroll: false });
 });
 
-test("a leftover scroll moves the shell onto the visible slice, and marketing scroll is left alone", () => {
+test("a leftover scroll is cleared without shifting the shell, and marketing scroll is left alone", () => {
   const scrolled = planViewportRepair({ ...full, scrollY: 70, offsetTop: 70, visibleHeight: 774 });
-  assert.deepEqual(scrolled, { lockHeight: 774, offsetTop: 70, resetScroll: true });
+  assert.deepEqual(scrolled, { lockHeight: null, offsetTop: 0, resetScroll: true });
 
   assert.deepEqual(
     planViewportRepair({ ...full, allowDocumentScroll: true, scrollY: 400, offsetTop: 20, visibleHeight: 400 }),
@@ -71,7 +73,7 @@ test("the shell uses the visible height, the canvas stays dark, and the flame an
   assert.match(css, /background:\s*#0b0c0f/);
   assert.match(css, /color-scheme:\s*dark/);
   assert.match(css, /position:\s*fixed/);
-  assert.match(css, /height:\s*var\(--app-height,\s*100dvh\)/);
+  assert.match(css, /height:\s*var\(--app-height,\s*100lvh\)/);
   assert.match(css, /top:\s*var\(--vv-offset,\s*0px\)/);
   assert.match(css, /min-height:\s*100dvh/);
   assert.match(css, /html:has\(\.marketing-root\)[\s\S]*overflow:\s*auto/);
