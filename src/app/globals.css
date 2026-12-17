@@ -83,14 +83,12 @@ html:has([data-app-route="/account"]) a[data-nav-link][href="/settings"] {
   }
 }
 
-/* Height available to a page between the top bar and bottom nav.
-   The keyboard sets --app-height. Otherwise the dynamic viewport, which
-   matches the visible area when Safari's toolbar is showing. 100svh is the
-   fallback for a browser without dvh: it is the toolbar-showing size, so
-   the bar is never behind the toolbar. */
+/* The page slot is positioned between the header, the email banner, and the
+   tab bar. Its height is that box, not a viewport unit, so the keyboard
+   cannot leave the page stuck short. */
 .app-page-h {
-  height: calc(100svh - var(--header-h) - var(--bottomnav-h) - var(--verify-banner-h));
-  height: calc(var(--app-height, 100dvh) - var(--header-h) - var(--bottomnav-h) - var(--verify-banner-h));
+  height: 100%;
+  min-height: 0;
 }
 
 /* List and workspace pages. 1440 and 1920 keep the 1400px column they
@@ -204,11 +202,33 @@ html:has([data-app-route="/account"]) a[data-nav-link][href="/settings"] {
   padding-right: max(1rem, var(--safe-right));
 }
 
-/* Main content sits below the fixed header and inside the side insets. */
+/* Main content fills the shell. The page slot is the box between the header,
+   the email banner, and the tab bar, so two route transitions overlap instead
+   of stacking. The banner stays in flow under the header. */
 .app-main {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
   padding-top: var(--header-h);
   padding-left: var(--safe-left);
   padding-right: var(--safe-right);
+}
+
+.app-main > .no-print {
+  position: relative;
+  z-index: 1;
+}
+
+.app-main > :not(.no-print) {
+  position: absolute;
+  top: calc(var(--header-h) + var(--verify-banner-h));
+  right: var(--safe-right);
+  bottom: var(--bottomnav-h);
+  left: var(--safe-left);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
 }
 
 /* Native-style bottom tab bar (mobile only). */
@@ -248,8 +268,9 @@ html:has([data-app-route="/account"]) a[data-nav-link][href="/settings"] {
 
 /* --- Base Styles --- */
 /* The canvas stays the app's dark color. A light-mode system theme used to
-   paint the gap under a short shell white. Percentage height is avoided: on
-   iOS it can stay at the keyboard height until a reload. */
+   paint the gap under a short shell white. The app document itself is locked
+   to the layout viewport so iOS cannot scroll it when a field is focused.
+   Login and the marketing site are not locked. */
 html {
   background: #0b0c0f;
   color-scheme: dark;
@@ -270,6 +291,15 @@ body {
   /* App chrome is UI, not a document — default arrow, never the text I-beam. */
   cursor: default;
   user-select: none;
+}
+
+html:has(.app-shell),
+html:has(.app-shell) body {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
 }
 
 @media (prefers-color-scheme: light) {
@@ -429,18 +459,14 @@ select option {
 }
 
 .app-shell {
-  /* Resting size is the dynamic viewport, via inset and 100dvh. That is the
-     visible area in Safari while the toolbar is showing, and the whole
-     screen in the home-screen app, which has no toolbar. The large viewport
-     is taller than that visible area and would hide the tab bar behind the
-     toolbar. 100svh is the fallback. --app-height and --vv-offset are set
-     only while a text field is focused. */
+  /* The layout viewport. inset stretches with Safari's toolbar and fills the
+     home-screen app, which has no toolbar. No height unit: a dvh or lvh
+     height is what iOS leaves short, or parks the tab bar behind the toolbar.
+     The keyboard overlays this box. The shell is never moved to follow it. */
   position: fixed;
   inset: 0;
-  top: var(--vv-offset, 0px);
   width: 100%;
-  height: 100svh;
-  height: var(--app-height, 100dvh);
+  overflow: hidden;
   transition:
     --mood-room-r 1.6s ease,
     --mood-room-g 1.6s ease,
@@ -700,6 +726,10 @@ input[type="password"] {
    these routes opt back into document scroll without touching app pages. */
 html:has(.marketing-root),
 html:has(.marketing-root) body {
+  position: static;
+  inset: auto;
+  width: auto;
+  min-height: 0;
   height: auto;
   overflow: auto;
   overscroll-behavior: auto;
@@ -743,6 +773,10 @@ html:has(.marketing-root) body {
 
   html,
   body {
+    position: static !important;
+    inset: auto !important;
+    width: auto !important;
+    min-height: 0 !important;
     height: auto !important;
     overflow: visible !important;
     background: #fff !important;
@@ -760,6 +794,20 @@ html:has(.marketing-root) body {
 
   .no-print {
     display: none !important;
+  }
+
+  .app-main,
+  .app-main > :not(.no-print),
+  .app-page-h {
+    position: static !important;
+    inset: auto !important;
+    top: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    left: auto !important;
+    height: auto !important;
+    overflow: visible !important;
+    display: block !important;
   }
 
   .app-main {

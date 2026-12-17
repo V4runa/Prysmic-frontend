@@ -1,30 +1,43 @@
 /**
- * On a real iPhone the mood note opens the keyboard, and WebKit then does
- * two things Chrome emulation does not. It scrolls the layout viewport so
- * the field stays visible (window.scrollY and visualViewport.offsetTop stay
- * above zero after blur), and in Safari or the home-screen app
- * (display: standalone) visualViewport.height can stay at the keyboard size.
- * interactive-widget=overlays-content is ignored there. Copying that stale
- * height onto the shell leaves the tab bar short of the screen, with a black
- * band underneath and the page squeezed to the top. It does not recover.
+ * On a real iPhone, focusing a field (a mood note, or a long note that is
+ * taller than the screen) makes WebKit scroll the layout viewport so the
+ * caret stays visible. window.scrollY and visualViewport.offsetTop stay
+ * above zero, and the keyboard animation often finishes after blur, or the
+ * keyboard hides while the field is still focused.
  *
- * With no field focused the shell is the dynamic viewport (100dvh), which
- * is the visible area while Safari's toolbar is showing and grows when that
- * toolbar hides. 100svh is the fallback. 100lvh is the screen with the
- * toolbar retracted, so it would park the tab bar behind the toolbar, and
- * the shell does not scroll. In the home-screen app there is no toolbar, so
- * the dynamic viewport is that full screen. Any leftover scroll is cleared.
- * visualViewport is used only while a text field is focused. Pinch zoom is
- * not a keyboard: while scale is away from 1 the 1x box stays put.
+ * PR 47 copied visualViewport.height onto the shell whenever the page was
+ * not pinch-zoomed, so that short height stuck after the keyboard closed.
+ * PR 48 stopped copying it after blur, but while the field was focused it
+ * still set the fixed shell's top to visualViewport.offsetTop and its height
+ * to visualViewport.height. That fights WebKit: the shell, and the tab bar
+ * inside it, slide up with the pan and a black band opens underneath. The
+ * shell does not scroll, so the band stays.
+ *
+ * The shell is not resized or shifted. It is position:fixed; inset:0, which
+ * is the layout viewport: the visible area while Safari's toolbar is showing,
+ * and the whole screen in the home-screen app. A leftover layout scroll is
+ * cleared, including while a field is focused and again after the keyboard
+ * animation. The caret is moved inside the page's own scroller, so a long
+ * note can still be typed above the keyboard.
+ *
+ * Pinch zoom is not a keyboard. While scale is away from 1 the layout box
+ * stays put and the pan is not corrected.
  */
 
 /** Far enough from 1 that this is a pinch, not float noise. */
 const ZOOM_EPSILON = 0.01;
 
+/** Ignore a few pixels of toolbar / subpixel disagreement. A keyboard is much taller. */
+const KEYBOARD_COVER_MIN = 20;
+
+const CARET_MARGIN = 12;
+
 export type ViewportRepairInput = {
   allowDocumentScroll: boolean;
+  /** Authenticated app shell. Login and marketing keep their own scroll. */
+  inApp: boolean;
   editing: boolean;
-  /** visualViewport.height. The visible height at scale 1, including a short one. */
+  /** visualViewport.height. Used by the caret reveal, not to size the shell. */
   visibleHeight: number;
   scrollY: number;
   offsetTop: number;
@@ -33,35 +46,42 @@ export type ViewportRepairInput = {
 };
 
 export type ViewportRepair = {
-  /** Pixel height while a field is focused. Null leaves 100dvh in charge. */
-  lockHeight: number | null;
-  /** visualViewport.offsetTop at scale 1. Zero while pinch-zoomed. */
-  offsetTop: number;
+  /** Clear a layout-viewport pan. Never moves the shell. */
   resetScroll: boolean;
+  /** Slide the caret up inside the page scroller while a field is focused. */
+  revealCaret: boolean;
 };
 
 export function planViewportRepair(input: ViewportRepairInput): ViewportRepair {
-  if (input.allowDocumentScroll) {
-    return { lockHeight: null, offsetTop: 0, resetScroll: false };
+  if (input.allowDocumentScroll || Math.abs(input.scale - 1) > ZOOM_EPSILON) {
+    return { resetScroll: false, revealCaret: false };
   }
-  // A pinch shrinks the visual viewport and pans it. The layout box does not
-  // change, so keep 100dvh and do not follow offsetTop.
-  if (Math.abs(input.scale - 1) > ZOOM_EPSILON) {
-    return { lockHeight: null, offsetTop: 0, resetScroll: false };
+  const shifted = input.scrollY !== 0 || input.offsetTop >= 1;
+  // Outside the app shell, iOS may pan the page to reveal a focused field.
+  // There is no tab bar to drag, so that pan is left alone until blur.
+  if (!input.inApp) {
+    return { resetScroll: input.editing ? false : shifted, revealCaret: false };
   }
-  // Only the open keyboard may shrink or shift the shell.
-  if (input.editing) {
-    return {
-      lockHeight: input.visibleHeight > 0 ? input.visibleHeight : null,
-      offsetTop: input.offsetTop > 0 ? input.offsetTop : 0,
-      resetScroll: false,
-    };
-  }
-  return {
-    lockHeight: null,
-    offsetTop: 0,
-    resetScroll: input.scrollY !== 0 || input.offsetTop >= 1,
-  };
+  return { resetScroll: shifted, revealCaret: input.editing };
+}
+
+/** Pixels of the layout viewport covered by the keyboard, ignoring a pan. */
+export function keyboardCover(innerHeight: number, visibleHeight: number, offsetTop: number): number {
+  if (!Number.isFinite(innerHeight) || !Number.isFinite(visibleHeight)) return 0;
+  const covered = innerHeight - visibleHeight - Math.max(0, offsetTop);
+  return covered > KEYBOARD_COVER_MIN ? Math.round(covered) : 0;
+}
+
+/** How far a scroller must move so the caret sits inside the visible band. */
+export function caretScrollDelta(
+  top: number,
+  bottom: number,
+  visibleTop: number,
+  visibleBottom: number
+): number {
+  if (bottom > visibleBottom) return bottom - visibleBottom;
+  if (top < visibleTop) return top - visibleTop;
+  return 0;
 }
 
 const TEXT_INPUT_TYPES = new Set([
@@ -94,30 +114,106 @@ function visibleBox(): { height: number; offsetTop: number; scale: number } {
   };
 }
 
+function overflowYScrolls(el: HTMLElement): boolean {
+  const value = getComputedStyle(el).overflowY;
+  return value === "auto" || value === "scroll" || value === "overlay";
+}
+
+export function scrollContainer(active: HTMLElement): HTMLElement | null {
+  let el = active.parentElement;
+  while (el && el !== document.body && el !== document.documentElement) {
+    if (overflowYScrolls(el)) return el;
+    el = el.parentElement;
+  }
+  return null;
+}
+
+function caretBox(active: HTMLElement, visibleHeight: number): { top: number; bottom: number } | null {
+  if (active instanceof HTMLInputElement || active instanceof HTMLTextAreaElement) {
+    const rect = active.getBoundingClientRect();
+    return { top: rect.top, bottom: rect.bottom };
+  }
+  const selection = window.getSelection();
+  if (!selection || selection.rangeCount === 0) return null;
+  const range = selection.getRangeAt(0);
+  const node = range.startContainer;
+  const host = node instanceof Element ? node : node.parentElement;
+  if (!host || !active.contains(host)) return null;
+  const rect = range.getBoundingClientRect();
+  if (rect.height > 0 || rect.width > 0 || rect.bottom > 0) {
+    return { top: rect.top, bottom: rect.bottom > rect.top ? rect.bottom : rect.top + 16 };
+  }
+  const field = active.getBoundingClientRect();
+  if (field.top > visibleHeight - 48) return { top: field.top, bottom: field.top + 24 };
+  return null;
+}
+
+let paddedScroller: HTMLElement | null = null;
+
+function clearKeyboardPad(): void {
+  if (!paddedScroller) return;
+  paddedScroller.style.paddingBottom = "";
+  paddedScroller = null;
+}
+
+function revealFocusedCaret(visibleHeight: number, cover: number): void {
+  const active = document.activeElement;
+  if (!(active instanceof HTMLElement) || !isTextEditing(active)) {
+    clearKeyboardPad();
+    return;
+  }
+  const scroller = scrollContainer(active);
+  if (!scroller) {
+    clearKeyboardPad();
+    return;
+  }
+  if (paddedScroller && paddedScroller !== scroller) clearKeyboardPad();
+  if (cover > 0) {
+    scroller.style.paddingBottom = `${cover}px`;
+    paddedScroller = scroller;
+  } else if (paddedScroller === scroller) {
+    clearKeyboardPad();
+  }
+  // Padding changes the scroll height. Measure the caret after that layout.
+  void scroller.offsetHeight;
+  const caret = caretBox(active, visibleHeight);
+  if (!caret) return;
+  const scrollerBox = scroller.getBoundingClientRect();
+  // The scroller already ends above the tab bar. A caret that is still on
+  // the screen can sit on top of that bar, or under the keyboard when the
+  // scroller runs behind it. Keep the caret inside both.
+  const delta = caretScrollDelta(
+    caret.top,
+    caret.bottom,
+    Math.max(CARET_MARGIN, scrollerBox.top + 4),
+    Math.min(visibleHeight - CARET_MARGIN, scrollerBox.bottom - 4)
+  );
+  if (delta !== 0) scroller.scrollTop += delta;
+}
+
 let repairing = false;
 
 export function repairViewport(): void {
   if (repairing) return;
   repairing = true;
   try {
+    // A previous build wrote these. They must not keep sizing the shell.
+    document.documentElement.style.removeProperty("--app-height");
+    document.documentElement.style.removeProperty("--vv-offset");
     const box = visibleBox();
     const plan = planViewportRepair({
       allowDocumentScroll: document.querySelector(".marketing-root") != null,
+      inApp: document.querySelector(".app-shell") != null,
       editing: isTextEditing(document.activeElement),
       visibleHeight: box.height,
       scrollY: Math.round(window.scrollY),
       offsetTop: box.offsetTop,
       scale: box.scale,
     });
-    if (plan.offsetTop > 0) {
-      document.documentElement.style.setProperty("--vv-offset", `${Math.round(plan.offsetTop)}px`);
+    if (plan.revealCaret) {
+      revealFocusedCaret(box.height, keyboardCover(window.innerHeight, box.height, box.offsetTop));
     } else {
-      document.documentElement.style.removeProperty("--vv-offset");
-    }
-    if (plan.lockHeight != null) {
-      document.documentElement.style.setProperty("--app-height", `${plan.lockHeight}px`);
-    } else {
-      document.documentElement.style.removeProperty("--app-height");
+      clearKeyboardPad();
     }
     if (!plan.resetScroll) return;
     window.scrollTo(0, 0);
@@ -133,12 +229,15 @@ export function repairViewport(): void {
 }
 
 let frame = 0;
+let caretFrame = 0;
 let timers: number[] = [];
 
 export function cancelScheduledViewportPin(): void {
   if (typeof window === "undefined") return;
   if (frame) window.cancelAnimationFrame(frame);
   frame = 0;
+  if (caretFrame) window.cancelAnimationFrame(caretFrame);
+  caretFrame = 0;
   for (const id of timers) window.clearTimeout(id);
   timers = [];
 }
@@ -152,7 +251,10 @@ export function scheduleViewportPin(): void {
   };
   run();
   frame = window.requestAnimationFrame(run);
-  for (const delay of [80, 280, 600]) {
+  // Blur often fires before the ~350ms keyboard animation ends, and WebKit
+  // can apply the layout scroll after that. Keep clearing it once the
+  // animation has settled.
+  for (const delay of [80, 280, 600, 1000]) {
     timers.push(window.setTimeout(run, delay));
   }
 }
@@ -166,6 +268,15 @@ function onFocusOut(): void {
   scheduleViewportPin();
 }
 
+function onSelectionChange(): void {
+  if (!isTextEditing(document.activeElement)) return;
+  if (caretFrame) return;
+  caretFrame = window.requestAnimationFrame(() => {
+    caretFrame = 0;
+    repairViewport();
+  });
+}
+
 /** Installed once for the life of the page. Marketing scroll is left alone. */
 export function installViewportPin(): () => void {
   const onChange = () => {
@@ -176,16 +287,19 @@ export function installViewportPin(): () => void {
   window.addEventListener("orientationchange", scheduleViewportPin);
   document.addEventListener("focusin", onFocusIn);
   document.addEventListener("focusout", onFocusOut);
+  document.addEventListener("selectionchange", onSelectionChange);
   window.visualViewport?.addEventListener("scroll", onChange);
   window.visualViewport?.addEventListener("resize", scheduleViewportPin);
   scheduleViewportPin();
   return () => {
     cancelScheduledViewportPin();
+    clearKeyboardPad();
     window.removeEventListener("scroll", onChange);
     window.removeEventListener("resize", onChange);
     window.removeEventListener("orientationchange", scheduleViewportPin);
     document.removeEventListener("focusin", onFocusIn);
     document.removeEventListener("focusout", onFocusOut);
+    document.removeEventListener("selectionchange", onSelectionChange);
     window.visualViewport?.removeEventListener("scroll", onChange);
     window.visualViewport?.removeEventListener("resize", scheduleViewportPin);
   };
