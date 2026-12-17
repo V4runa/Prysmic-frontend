@@ -84,10 +84,13 @@ html:has([data-app-route="/account"]) a[data-nav-link][href="/settings"] {
 }
 
 /* Height available to a page between the top bar and bottom nav.
-   The keyboard sets --app-height. Otherwise the large viewport, which does
-   not stick at the keyboard height the way 100dvh does on iOS. */
+   The keyboard sets --app-height. Otherwise the dynamic viewport, which
+   matches the visible area when Safari's toolbar is showing. 100svh is the
+   fallback for a browser without dvh: it is the toolbar-showing size, so
+   the bar is never behind the toolbar. */
 .app-page-h {
-  height: calc(var(--app-height, 100lvh) - var(--header-h) - var(--bottomnav-h) - var(--verify-banner-h));
+  height: calc(100svh - var(--header-h) - var(--bottomnav-h) - var(--verify-banner-h));
+  height: calc(var(--app-height, 100dvh) - var(--header-h) - var(--bottomnav-h) - var(--verify-banner-h));
 }
 
 /* List and workspace pages. 1440 and 1920 keep the 1400px column they
@@ -426,16 +429,18 @@ select option {
 }
 
 .app-shell {
-  /* Static full height. --app-height and --vv-offset are set only while a
-     text field is focused, so the bar can sit above the keyboard. After
-     blur they are cleared and 100lvh fills the screen. A dvh height is what
-     iOS leaves stuck short, so the shell does not use one. */
+  /* Resting size is the dynamic viewport, via inset and 100dvh. That is the
+     visible area in Safari while the toolbar is showing, and the whole
+     screen in the home-screen app, which has no toolbar. The large viewport
+     is taller than that visible area and would hide the tab bar behind the
+     toolbar. 100svh is the fallback. --app-height and --vv-offset are set
+     only while a text field is focused. */
   position: fixed;
+  inset: 0;
   top: var(--vv-offset, 0px);
-  left: 0;
-  right: 0;
   width: 100%;
-  height: var(--app-height, 100lvh);
+  height: 100svh;
+  height: var(--app-height, 100dvh);
   transition:
     --mood-room-r 1.6s ease,
     --mood-room-g 1.6s ease,

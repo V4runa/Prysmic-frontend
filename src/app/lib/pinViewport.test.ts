@@ -28,8 +28,8 @@ test("a closed keyboard leaves the static shell, and an open one follows the vis
   });
   assert.deepEqual(keyboard, { lockHeight: 520, offsetTop: 40, resetScroll: false });
 
-  // A short window is a real viewport, not a stale keyboard height.
-  // The shell stays on 100lvh instead of locking a pixel height.
+  // A short window is a real viewport. The shell stays on 100dvh
+  // instead of locking a pixel height from visualViewport.
   const short = planViewportRepair({ ...full, visibleHeight: 774, offsetTop: 0, scrollY: 0 });
   assert.deepEqual(short, { lockHeight: null, offsetTop: 0, resetScroll: false });
 
@@ -73,7 +73,10 @@ test("the shell uses the visible height, the canvas stays dark, and the flame an
   assert.match(css, /background:\s*#0b0c0f/);
   assert.match(css, /color-scheme:\s*dark/);
   assert.match(css, /position:\s*fixed/);
-  assert.match(css, /height:\s*var\(--app-height,\s*100lvh\)/);
+  assert.match(css, /height:\s*100svh/);
+  assert.match(css, /height:\s*var\(--app-height,\s*100dvh\)/);
+  assert.match(css, /inset:\s*0/);
+  assert.equal(/\.app-shell\s*\{[^}]*100lvh/.test(css), false);
   assert.match(css, /top:\s*var\(--vv-offset,\s*0px\)/);
   assert.match(css, /min-height:\s*100dvh/);
   assert.match(css, /html:has\(\.marketing-root\)[\s\S]*overflow:\s*auto/);

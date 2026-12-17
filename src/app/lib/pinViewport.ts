@@ -8,11 +8,14 @@
  * height onto the shell leaves the tab bar short of the screen, with a black
  * band underneath and the page squeezed to the top. It does not recover.
  *
- * With no field focused the shell is the static large viewport (100lvh).
- * Any leftover scroll is cleared. visualViewport is used only while a text
- * field is focused, so the bar can sit above the keyboard. Pinch zoom is not
- * a keyboard: while scale is away from 1 the 1x box stays put and the pan
- * is not followed.
+ * With no field focused the shell is the dynamic viewport (100dvh), which
+ * is the visible area while Safari's toolbar is showing and grows when that
+ * toolbar hides. 100svh is the fallback. 100lvh is the screen with the
+ * toolbar retracted, so it would park the tab bar behind the toolbar, and
+ * the shell does not scroll. In the home-screen app there is no toolbar, so
+ * the dynamic viewport is that full screen. Any leftover scroll is cleared.
+ * visualViewport is used only while a text field is focused. Pinch zoom is
+ * not a keyboard: while scale is away from 1 the 1x box stays put.
  */
 
 /** Far enough from 1 that this is a pinch, not float noise. */
@@ -30,7 +33,7 @@ export type ViewportRepairInput = {
 };
 
 export type ViewportRepair = {
-  /** Pixel height while a field is focused. Null leaves 100lvh in charge. */
+  /** Pixel height while a field is focused. Null leaves 100dvh in charge. */
   lockHeight: number | null;
   /** visualViewport.offsetTop at scale 1. Zero while pinch-zoomed. */
   offsetTop: number;
@@ -42,7 +45,7 @@ export function planViewportRepair(input: ViewportRepairInput): ViewportRepair {
     return { lockHeight: null, offsetTop: 0, resetScroll: false };
   }
   // A pinch shrinks the visual viewport and pans it. The layout box does not
-  // change, so keep 100lvh and do not follow offsetTop.
+  // change, so keep 100dvh and do not follow offsetTop.
   if (Math.abs(input.scale - 1) > ZOOM_EPSILON) {
     return { lockHeight: null, offsetTop: 0, resetScroll: false };
   }
