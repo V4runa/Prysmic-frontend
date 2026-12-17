@@ -1,26 +1,21 @@
 /**
- * The tab bar has to sit on the bottom edge the user can actually see.
+ * On a real iPhone the mood note opens the keyboard, and WebKit then does
+ * two things Chrome emulation does not. It scrolls the layout viewport so
+ * the field stays visible (window.scrollY and visualViewport.offsetTop stay
+ * above zero after blur), and in Safari or the home-screen app
+ * (display: standalone) visualViewport.height can stay at the keyboard size.
+ * interactive-widget=overlays-content is ignored there. Copying that stale
+ * height onto the shell leaves the tab bar short of the screen, with a black
+ * band underneath and the page squeezed to the top. It does not recover.
  *
- * On iPhone, after the keyboard closes, innerHeight, visualViewport.height,
- * and 100dvh all report the same short number (about 70px under the screen
- * the page started with). That short number is the visible viewport. A shell
- * kept at the old taller height draws the tab bar past that edge, so the bar
- * disappears and the dark panel shows at the bottom.
- *
- * visualViewport.offsetTop can also stay above zero while the height is
- * innerHeight minus that offset. Fixed elements drawn against the layout
- * viewport then sit above the visible bottom, which is the black band.
- *
- * At scale 1 the shell is the visual viewport: its height is
- * visualViewport.height and its top is visualViewport.offsetTop. The header
- * and tab bar live inside the shell, so the bar is on the visible bottom
- * while the keyboard is open, after it closes, when the viewport is short,
- * and when it grows back.
- *
- * Pinch zoom is different. visualViewport.height shrinks to the zoomed slice
- * and offsetTop follows the pan, but the layout itself stays full size.
- * While scale is away from 1 the shell stays on that 1x box and does not
- * follow the pan. Production does the same.
+ * With no field focused the shell is the dynamic viewport (100dvh), which
+ * is the visible area while Safari's toolbar is showing and grows when that
+ * toolbar hides. 100svh is the fallback. 100lvh is the screen with the
+ * toolbar retracted, so it would park the tab bar behind the toolbar, and
+ * the shell does not scroll. In the home-screen app there is no toolbar, so
+ * the dynamic viewport is that full screen. Any leftover scroll is cleared.
+ * visualViewport is used only while a text field is focused. Pinch zoom is
+ * not a keyboard: while scale is away from 1 the 1x box stays put.
  */
 
 /** Far enough from 1 that this is a pinch, not float noise. */
@@ -38,7 +33,7 @@ export type ViewportRepairInput = {
 };
 
 export type ViewportRepair = {
-  /** Pixel height of the visible viewport. Null leaves 100dvh, the 1x layout, in charge. */
+  /** Pixel height while a field is focused. Null leaves 100dvh in charge. */
   lockHeight: number | null;
   /** visualViewport.offsetTop at scale 1. Zero while pinch-zoomed. */
   offsetTop: number;
@@ -54,11 +49,18 @@ export function planViewportRepair(input: ViewportRepairInput): ViewportRepair {
   if (Math.abs(input.scale - 1) > ZOOM_EPSILON) {
     return { lockHeight: null, offsetTop: 0, resetScroll: false };
   }
+  // Only the open keyboard may shrink or shift the shell.
+  if (input.editing) {
+    return {
+      lockHeight: input.visibleHeight > 0 ? input.visibleHeight : null,
+      offsetTop: input.offsetTop > 0 ? input.offsetTop : 0,
+      resetScroll: false,
+    };
+  }
   return {
-    lockHeight: input.visibleHeight > 0 ? input.visibleHeight : null,
-    offsetTop: input.offsetTop > 0 ? input.offsetTop : 0,
-    // Don't fight the caret. Once typing ends, drop a leftover window scroll.
-    resetScroll: !input.editing && (input.scrollY !== 0 || input.offsetTop >= 1),
+    lockHeight: null,
+    offsetTop: 0,
+    resetScroll: input.scrollY !== 0 || input.offsetTop >= 1,
   };
 }
 
