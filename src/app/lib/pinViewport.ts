@@ -13,16 +13,45 @@
  * inside it, slide up with the pan and a black band opens underneath. The
  * shell does not scroll, so the band stays.
  *
- * The shell is not resized or shifted. It is position:fixed; inset:0, which
- * is the layout viewport: the visible area while Safari's toolbar is showing,
- * and the whole screen in the home-screen app. A leftover layout scroll is
- * cleared, including while a field is focused and again after the keyboard
- * animation. The caret is moved inside the page's own scroller, so a long
- * note can still be typed above the keyboard.
+ * PR 49 parked the shell on position:fixed; inset:0. In mobile Safari that
+ * is the visible layout viewport. In an iOS Home Screen app with
+ * viewport-fit=cover and a black-translucent status bar, that same fixed
+ * box, 100dvh, 100svh, innerHeight, and visualViewport.height all resolve
+ * ~59–62pt shorter than the physical screen (WebKit 323403 / 313800), and
+ * after the keyboard opens visualViewport.height can stay short until the
+ * app is force-quit (WebKit 322900). 100lvh is the full screen and stays
+ * full after the keyboard closes.
+ *
+ * The shell is not resized or shifted from visualViewport. It sits in
+ * normal document flow at --shell-h (100dvh in a browser tab, 100lvh when
+ * standalone). A leftover layout scroll is cleared, including while a field
+ * is focused and again after the keyboard animation. The caret is moved
+ * inside the page's own scroller, so a long note can still be typed above
+ * the keyboard.
  *
  * Pinch zoom is not a keyboard. While scale is away from 1 the layout box
  * stays put and the pan is not corrected.
  */
+
+/**
+ * Runs in <head> before first paint so a Home Screen launch never flashes
+ * the short 100dvh box. iOS sets navigator.standalone; display-mode covers
+ * other installed apps. fullscreen is included because some iOS versions
+ * report that instead of standalone.
+ */
+export const STANDALONE_SHELL_BOOTSTRAP = `(function () {
+  try {
+    var standalone = window.navigator.standalone === true;
+    if (!standalone && window.matchMedia) {
+      standalone = window.matchMedia("(display-mode: standalone)").matches
+        || window.matchMedia("(display-mode: fullscreen)").matches;
+    }
+    if (standalone) {
+      document.documentElement.dataset.standalone = "true";
+      document.documentElement.style.setProperty("--shell-h", "100lvh");
+    }
+  } catch (err) {}
+})();`;
 
 /** Far enough from 1 that this is a pinch, not float noise. */
 const ZOOM_EPSILON = 0.01;
@@ -102,6 +131,54 @@ export function isTextEditing(node: EventTarget | null): boolean {
   if (tag === "TEXTAREA") return true;
   if (tag !== "INPUT") return false;
   return TEXT_INPUT_TYPES.has((node as HTMLInputElement).type.toLowerCase());
+}
+
+type NavigatorWithStandalone = Navigator & { standalone?: boolean };
+
+/** Home Screen / installed display. iOS uses navigator.standalone. */
+export function detectStandaloneDisplay(
+  navigatorStandalone: boolean | undefined,
+  standaloneMedia: boolean,
+  fullscreenMedia = false
+): boolean {
+  return navigatorStandalone === true || standaloneMedia || fullscreenMedia;
+}
+
+function mediaMatches(query: string): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") return false;
+  try {
+    return window.matchMedia(query).matches;
+  } catch {
+    return false;
+  }
+}
+
+export function readStandaloneDisplay(): boolean {
+  if (typeof window === "undefined") return false;
+  const nav = window.navigator as NavigatorWithStandalone;
+  return detectStandaloneDisplay(
+    nav.standalone,
+    mediaMatches("(display-mode: standalone)"),
+    mediaMatches("(display-mode: fullscreen)")
+  );
+}
+
+/**
+ * Keep data-standalone and --shell-h aligned with the current display mode.
+ * Never writes visualViewport measurements onto the shell.
+ */
+export function syncStandaloneShell(): void {
+  if (typeof document === "undefined") return;
+  const root = document.documentElement;
+  if (readStandaloneDisplay()) {
+    root.dataset.standalone = "true";
+    root.style.setProperty("--shell-h", "100lvh");
+    return;
+  }
+  delete root.dataset.standalone;
+  if (root.style.getPropertyValue("--shell-h") === "100lvh") {
+    root.style.removeProperty("--shell-h");
+  }
 }
 
 function visibleBox(): { height: number; offsetTop: number; scale: number } {
@@ -197,6 +274,7 @@ export function repairViewport(): void {
   if (repairing) return;
   repairing = true;
   try {
+    syncStandaloneShell();
     // A previous build wrote these. They must not keep sizing the shell.
     document.documentElement.style.removeProperty("--app-height");
     document.documentElement.style.removeProperty("--vv-offset");
@@ -280,16 +358,32 @@ function onSelectionChange(): void {
 /** Installed once for the life of the page. Marketing scroll is left alone. */
 export function installViewportPin(): () => void {
   const onChange = () => {
+    syncStandaloneShell();
     repairViewport();
   };
+  const onVisible = () => {
+    if (document.visibilityState === "hidden") return;
+    syncStandaloneShell();
+    scheduleViewportPin();
+  };
+  const standaloneMedia = typeof window.matchMedia === "function"
+    ? window.matchMedia("(display-mode: standalone)")
+    : null;
+  const fullscreenMedia = typeof window.matchMedia === "function"
+    ? window.matchMedia("(display-mode: fullscreen)")
+    : null;
   window.addEventListener("scroll", onChange, { passive: true });
   window.addEventListener("resize", onChange);
   window.addEventListener("orientationchange", scheduleViewportPin);
+  document.addEventListener("visibilitychange", onVisible);
   document.addEventListener("focusin", onFocusIn);
   document.addEventListener("focusout", onFocusOut);
   document.addEventListener("selectionchange", onSelectionChange);
   window.visualViewport?.addEventListener("scroll", onChange);
   window.visualViewport?.addEventListener("resize", scheduleViewportPin);
+  standaloneMedia?.addEventListener("change", onChange);
+  fullscreenMedia?.addEventListener("change", onChange);
+  syncStandaloneShell();
   scheduleViewportPin();
   return () => {
     cancelScheduledViewportPin();
@@ -297,10 +391,13 @@ export function installViewportPin(): () => void {
     window.removeEventListener("scroll", onChange);
     window.removeEventListener("resize", onChange);
     window.removeEventListener("orientationchange", scheduleViewportPin);
+    document.removeEventListener("visibilitychange", onVisible);
     document.removeEventListener("focusin", onFocusIn);
     document.removeEventListener("focusout", onFocusOut);
     document.removeEventListener("selectionchange", onSelectionChange);
     window.visualViewport?.removeEventListener("scroll", onChange);
     window.visualViewport?.removeEventListener("resize", scheduleViewportPin);
+    standaloneMedia?.removeEventListener("change", onChange);
+    fullscreenMedia?.removeEventListener("change", onChange);
   };
 }

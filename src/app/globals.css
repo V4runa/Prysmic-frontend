@@ -72,6 +72,23 @@ html:has([data-app-route="/account"]) a[data-nav-link][href="/settings"] {
   --bottomnav-h: 0px;
   /* Set while the email confirmation note is in the page flow. */
   --verify-banner-h: 0px;
+  /* Browser tabs follow the dynamic toolbar. Standalone overrides this to lvh. */
+  --shell-h: 100vh;
+  --shell-h: 100dvh;
+}
+
+/* Home Screen / installed apps: lvh is the physical screen. dvh, svh, and
+   position:fixed; inset:0 stay short by the status-bar inset on iOS. */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  :root {
+    --shell-h: 100vh;
+    --shell-h: 100lvh;
+  }
+}
+
+html[data-standalone="true"] {
+  --shell-h: 100vh;
+  --shell-h: 100lvh;
 }
 
 /* On phones a native-style bottom tab bar reserves space, and the header
@@ -231,8 +248,13 @@ html:has([data-app-route="/account"]) a[data-nav-link][href="/settings"] {
   overflow: hidden;
 }
 
-/* Native-style bottom tab bar (mobile only). */
+/* Native-style bottom tab bar (mobile only). Anchored to the shell, never
+   the layout viewport: iOS standalone leaves a short fixed box. */
 .app-bottom-nav {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
   height: var(--bottomnav-h);
   padding-bottom: var(--safe-bottom);
   padding-left: var(--safe-left);
@@ -268,9 +290,9 @@ html:has([data-app-route="/account"]) a[data-nav-link][href="/settings"] {
 
 /* --- Base Styles --- */
 /* The canvas stays the app's dark color. A light-mode system theme used to
-   paint the gap under a short shell white. The app document itself is locked
-   to the layout viewport so iOS cannot scroll it when a field is focused.
-   Login and the marketing site are not locked. */
+   paint the gap under a short shell white. The app document is sized to
+   --shell-h in normal flow so iOS standalone can fill the physical screen.
+   Login and the marketing site are not locked to that box. */
 html {
   background: #0b0c0f;
   color-scheme: dark;
@@ -295,9 +317,10 @@ body {
 
 html:has(.app-shell),
 html:has(.app-shell) body {
-  position: fixed;
-  inset: 0;
+  position: relative;
   width: 100%;
+  height: 100vh;
+  height: var(--shell-h, 100dvh);
   min-height: 0;
   overflow: hidden;
 }
@@ -459,13 +482,15 @@ select option {
 }
 
 .app-shell {
-  /* The layout viewport. inset stretches with Safari's toolbar and fills the
-     home-screen app, which has no toolbar. No height unit: a dvh or lvh
-     height is what iOS leaves short, or parks the tab bar behind the toolbar.
-     The keyboard overlays this box. The shell is never moved to follow it. */
-  position: fixed;
-  inset: 0;
+  /* Normal document flow, sized to --shell-h: dvh in a browser tab so the
+     shell tracks Safari's toolbar, lvh in the home-screen app so the tab bar
+     reaches the physical bottom. The keyboard overlays this box. The shell
+     is never moved or resized to follow visualViewport. */
+  position: relative;
   width: 100%;
+  height: 100vh;
+  height: var(--shell-h, 100dvh);
+  min-height: 0;
   overflow: hidden;
   transition:
     --mood-room-r 1.6s ease,
