@@ -6,6 +6,7 @@ import { Inter } from "next/font/google";
 import ClientShellWrapper from "./components/ClientShellWrapper";
 import { WebAnalytics } from "./components/WebAnalytics";
 import { INSTALL_PROMPT_BOOTSTRAP } from "./lib/installPrompt";
+import { STANDALONE_SHELL_BOOTSTRAP } from "./lib/pinViewport";
 import { SITE_DESCRIPTION, SITE_URL } from "@/marketing/site";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
@@ -58,6 +59,7 @@ export default function RootLayout({
       <head>
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
+        <script dangerouslySetInnerHTML={{ __html: STANDALONE_SHELL_BOOTSTRAP }} />
       </head>
       <body className={inter.variable}>
         <script dangerouslySetInnerHTML={{ __html: INSTALL_PROMPT_BOOTSTRAP }} />
