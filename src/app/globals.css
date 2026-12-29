@@ -72,6 +72,23 @@ html:has([data-app-route="/account"]) a[data-nav-link][href="/settings"] {
   --bottomnav-h: 0px;
   /* Set while the email confirmation note is in the page flow. */
   --verify-banner-h: 0px;
+  /* Browser tabs follow the dynamic toolbar. Standalone overrides this to lvh. */
+  --shell-h: 100vh;
+  --shell-h: 100dvh;
+}
+
+/* Home Screen / installed apps: lvh is the physical screen. dvh, svh, and
+   position:fixed; inset:0 stay short by the status-bar inset on iOS. */
+@media (display-mode: standalone), (display-mode: fullscreen) {
+  :root {
+    --shell-h: 100vh;
+    --shell-h: 100lvh;
+  }
+}
+
+html[data-standalone="true"] {
+  --shell-h: 100vh;
+  --shell-h: 100lvh;
 }
 
 /* On phones a native-style bottom tab bar reserves space, and the header
@@ -83,10 +100,12 @@ html:has([data-app-route="/account"]) a[data-nav-link][href="/settings"] {
   }
 }
 
-/* Height available to a page between the top bar and bottom nav.
-   Uses dvh so mobile browser chrome (URL bar) doesn't clip content. */
+/* The page slot is positioned between the header, the email banner, and the
+   tab bar. Its height is that box, not a viewport unit, so the keyboard
+   cannot leave the page stuck short. */
 .app-page-h {
-  height: calc(100dvh - var(--header-h) - var(--bottomnav-h) - var(--verify-banner-h));
+  height: 100%;
+  min-height: 0;
 }
 
 /* List and workspace pages. 1440 and 1920 keep the 1400px column they
@@ -200,15 +219,42 @@ html:has([data-app-route="/account"]) a[data-nav-link][href="/settings"] {
   padding-right: max(1rem, var(--safe-right));
 }
 
-/* Main content sits below the fixed header and inside the side insets. */
+/* Main content fills the shell. The page slot is the box between the header,
+   the email banner, and the tab bar, so two route transitions overlap instead
+   of stacking. The banner stays in flow under the header. */
 .app-main {
+  position: absolute;
+  inset: 0;
+  min-height: 0;
   padding-top: var(--header-h);
   padding-left: var(--safe-left);
   padding-right: var(--safe-right);
 }
 
-/* Native-style bottom tab bar (mobile only). */
+.app-main > .no-print {
+  position: relative;
+  z-index: 1;
+}
+
+.app-main > :not(.no-print) {
+  position: absolute;
+  top: calc(var(--header-h) + var(--verify-banner-h));
+  right: var(--safe-right);
+  bottom: var(--bottomnav-h);
+  left: var(--safe-left);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Native-style bottom tab bar (mobile only). Anchored to the shell, never
+   the layout viewport: iOS standalone leaves a short fixed box. */
 .app-bottom-nav {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
   height: var(--bottomnav-h);
   padding-bottom: var(--safe-bottom);
   padding-left: var(--safe-left);
@@ -243,10 +289,22 @@ html:has([data-app-route="/account"]) a[data-nav-link][href="/settings"] {
 }
 
 /* --- Base Styles --- */
-body {
-  height: 100%;
+/* The canvas stays the app's dark color. A light-mode system theme used to
+   paint the gap under a short shell white. The app document is sized to
+   --shell-h in normal flow so iOS standalone can fill the physical screen.
+   Login and the marketing site are not locked to that box. */
+html {
+  background: #0b0c0f;
+  color-scheme: dark;
   overflow: hidden;
-  background: var(--background);
+  overscroll-behavior: none;
+}
+
+body {
+  min-height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: #0b0c0f;
   color: var(--foreground);
   font-family: var(--font-inter), sans-serif;
   font-weight: 400;
@@ -255,6 +313,16 @@ body {
   /* App chrome is UI, not a document — default arrow, never the text I-beam. */
   cursor: default;
   user-select: none;
+}
+
+html:has(.app-shell),
+html:has(.app-shell) body {
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  height: var(--shell-h, 100dvh);
+  min-height: 0;
+  overflow: hidden;
 }
 
 @media (prefers-color-scheme: light) {
@@ -368,6 +436,21 @@ select option {
     0 18px 44px -16px rgba(0, 0, 0, 0.6);
 }
 
+/* Phones: the mood page scrolls inside this panel. Android Chrome flickers
+   when it resamples backdrop-filter during that scroll. A steady fill keeps
+   the same dark glass; the blur stays on wider screens. */
+@media (max-width: 639px) {
+  .glass-card.mood-stable-glass {
+    background-image: linear-gradient(
+      160deg,
+      rgba(22, 24, 32, 0.94),
+      rgba(12, 14, 20, 0.92) 55%
+    ) !important;
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+}
+
 /* Just the specular top-edge gloss — layer it onto surfaces that already own
    their own (often colored) background, like the habit tiles. */
 .glass-sheen {
@@ -399,6 +482,16 @@ select option {
 }
 
 .app-shell {
+  /* Normal document flow, sized to --shell-h: dvh in a browser tab so the
+     shell tracks Safari's toolbar, lvh in the home-screen app so the tab bar
+     reaches the physical bottom. The keyboard overlays this box. The shell
+     is never moved or resized to follow visualViewport. */
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  height: var(--shell-h, 100dvh);
+  min-height: 0;
+  overflow: hidden;
   transition:
     --mood-room-r 1.6s ease,
     --mood-room-g 1.6s ease,
@@ -493,6 +586,13 @@ input.focus-band:focus-visible,
 textarea.focus-band:focus-visible,
 select.focus-band:focus-visible {
   box-shadow: 0 0 0 2px rgba(103, 232, 249, 0.25);
+}
+
+/* Password fields clip instead of scrolling, so a password longer than the
+   box looks cut off (often around the low 20s, depending on the font) even
+   though nothing stored a shorter maxlength. Let the caret move. */
+input[type="password"] {
+  overflow-x: auto;
 }
 
 /* Prevent iOS Safari from auto-zooming when focusing inputs:
@@ -651,8 +751,13 @@ select.focus-band:focus-visible {
    these routes opt back into document scroll without touching app pages. */
 html:has(.marketing-root),
 html:has(.marketing-root) body {
+  position: static;
+  inset: auto;
+  width: auto;
+  min-height: 0;
   height: auto;
   overflow: auto;
+  overscroll-behavior: auto;
   color-scheme: dark;
   /* Keep the public site dark even when the OS prefers light. The app's own
      light-scheme variables must not wash this document out. */
@@ -693,14 +798,41 @@ html:has(.marketing-root) body {
 
   html,
   body {
+    position: static !important;
+    inset: auto !important;
+    width: auto !important;
+    min-height: 0 !important;
     height: auto !important;
     overflow: visible !important;
     background: #fff !important;
     color: #1c1c1c !important;
   }
 
+  .app-shell {
+    position: static !important;
+    inset: auto !important;
+    height: auto !important;
+    min-height: 0 !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+
   .no-print {
     display: none !important;
+  }
+
+  .app-main,
+  .app-main > :not(.no-print),
+  .app-page-h {
+    position: static !important;
+    inset: auto !important;
+    top: auto !important;
+    right: auto !important;
+    bottom: auto !important;
+    left: auto !important;
+    height: auto !important;
+    overflow: visible !important;
+    display: block !important;
   }
 
   .app-main {

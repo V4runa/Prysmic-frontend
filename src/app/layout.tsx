@@ -6,6 +6,7 @@ import { Inter } from "next/font/google";
 import ClientShellWrapper from "./components/ClientShellWrapper";
 import { WebAnalytics } from "./components/WebAnalytics";
 import { INSTALL_PROMPT_BOOTSTRAP } from "./lib/installPrompt";
+import { STANDALONE_SHELL_BOOTSTRAP } from "./lib/pinViewport";
 import { SITE_DESCRIPTION, SITE_URL } from "@/marketing/site";
 
 const inter = Inter({ subsets: ["latin"], variable: "--font-inter" });
@@ -43,6 +44,9 @@ export const viewport: Viewport = {
   // Allow pinch-zoom for accessibility; cover lets us use safe-area insets.
   viewportFit: "cover",
   themeColor: "#0b0c0f",
+  // The keyboard overlays the app. Resizing the layout viewport is what lets
+  // iOS leave the shell a few pixels high after a mood note is dismissed.
+  interactiveWidget: "overlays-content",
 };
 
 export default function RootLayout({
@@ -55,6 +59,7 @@ export default function RootLayout({
       <head>
         <meta name="apple-mobile-web-app-capable" content="yes" />
         <link rel="apple-touch-icon" href="/apple-touch-icon.png" sizes="180x180" />
+        <script dangerouslySetInnerHTML={{ __html: STANDALONE_SHELL_BOOTSTRAP }} />
       </head>
       <body className={inter.variable}>
         <script dangerouslySetInnerHTML={{ __html: INSTALL_PROMPT_BOOTSTRAP }} />
