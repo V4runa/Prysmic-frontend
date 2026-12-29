@@ -2413,28 +2413,28 @@ export default function TourCard({
           ) : null}
           <div data-tour-actions="" className={`flex shrink-0 flex-nowrap items-center gap-2 ${moodCompact && viewport.width < 640 && !moodNested ? "mt-2" : moodNested || viewport.width < 640 ? "mt-3" : "mt-5"}`}>
             {shownKind !== "close" ? (
-              <button type="button" className={`${btnSecondary} transition-none`} style={{ opacity: 1 }} disabled={!tourOpen} onPointerDown={guarded(onSkip, true)}>
+              <button type="button" className={`${btnSecondary} shrink-0 whitespace-nowrap transition-none`} style={{ opacity: 1 }} disabled={!tourOpen} onPointerDown={guarded(onSkip, true)}>
                 {TOUR_CONTROLS.skip}
               </button>
             ) : null}
             <div className="ml-auto flex flex-nowrap items-center justify-end gap-2">
               {shownKind === "step" || shownKind === "close" ? (
-                <button type="button" className={`${btnSecondary} transition-none`} style={{ opacity: 1 }} disabled={!tourOpen} onPointerDown={guarded(onBack)}>
+                <button type="button" className={`${btnSecondary} shrink-0 whitespace-nowrap transition-none`} style={{ opacity: 1 }} disabled={!tourOpen} onPointerDown={guarded(onBack)}>
                   {TOUR_CONTROLS.back}
                 </button>
               ) : null}
               {shownKind === "welcome" ? (
-                <button type="button" className={`${btnPrimary} transition-none`} style={{ opacity: 1 }} disabled={!tourOpen} onPointerDown={guarded(onStart)}>
+                <button type="button" className={`${btnPrimary} shrink-0 whitespace-nowrap transition-none`} style={{ opacity: 1 }} disabled={!tourOpen} onPointerDown={guarded(onStart)}>
                   {TOUR_WELCOME.start}
                 </button>
               ) : null}
               {shownKind === "step" ? (
-                <button type="button" className={`${btnPrimary} transition-none`} style={{ opacity: 1 }} disabled={!tourOpen} onPointerDown={guarded(onNext)}>
+                <button type="button" className={`${btnPrimary} shrink-0 whitespace-nowrap transition-none`} style={{ opacity: 1 }} disabled={!tourOpen} onPointerDown={guarded(onNext)}>
                   {TOUR_CONTROLS.next}
                 </button>
               ) : null}
               {shownKind === "close" ? (
-                <button type="button" className={`${btnPrimary} transition-none`} style={{ opacity: 1 }} disabled={!tourOpen} onPointerDown={guarded(onDone, true)}>
+                <button type="button" className={`${btnPrimary} shrink-0 whitespace-nowrap transition-none`} style={{ opacity: 1 }} disabled={!tourOpen} onPointerDown={guarded(onDone, true)}>
                   {TOUR_CLOSE.done}
                 </button>
               ) : null}
