@@ -139,7 +139,7 @@ export default function HomePage() {
       <section className={section}>
         <p className={kickerClass}>Habits</p>
         <h2 className="mt-3 max-w-2xl text-3xl font-semibold text-slate-50 sm:text-4xl">
-          Keep a habit, and check it off.
+          Build habits and check them off.
         </h2>
         <div className="mt-6 max-w-2xl space-y-4 text-base leading-relaxed text-slate-300">
           <p>

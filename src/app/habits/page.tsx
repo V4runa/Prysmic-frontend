@@ -51,7 +51,14 @@ export default function HabitsPage() {
   const [error, setError] = useState("");
   const [animatingId, setAnimatingId] = useState<number | null>(null);
   const [checkingId, setCheckingId] = useState<number | null>(null);
+  const [failedId, setFailedId] = useState<number | null>(null);
+  const failRef = useRef<HTMLParagraphElement | null>(null);
   const lastCheckDate = useRef<string>(today);
+
+  useEffect(() => {
+    if (failedId == null) return;
+    failRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [failedId, error]);
 
   useEffect(() => {
     setError(isError ? "Failed to load habits" : "");
@@ -103,6 +110,7 @@ export default function HabitsPage() {
     setAnimatingId(id);
     setCheckingId(id);
     setError("");
+    setFailedId(null);
     setTimeout(() => setAnimatingId(null), 1400);
 
     try {
@@ -124,6 +132,7 @@ export default function HabitsPage() {
         (prev ?? []).map((h) => (h.id === id ? failed.state : h))
       );
       setError(failed.message);
+      setFailedId(id);
       setAnimatingId(null);
     } finally {
       setCheckingId(null);
@@ -157,7 +166,7 @@ export default function HabitsPage() {
           </motion.button>
         </div>
 
-        {error && <p className="text-red-400 text-sm">{error}</p>}
+        {error && failedId == null && <p className="text-red-400 text-sm">{error}</p>}
 
         <div className="flex-1 flex flex-col min-h-0">
           <div className="flex-1 overflow-y-auto app-scroll p-1">
@@ -314,6 +323,11 @@ export default function HabitsPage() {
                           </span>
                         </motion.button>
                       </div>
+                    )}
+                    {failedId === habit.id && error && (
+                      <p ref={failRef} className="relative z-10 px-4 pb-3 text-sm text-red-400" role="status">
+                        {error}
+                      </p>
                     )}
                   </motion.div>
                 );

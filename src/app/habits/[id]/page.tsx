@@ -79,6 +79,7 @@ export default function HabitDetailPage() {
   const [edit, setEdit] = useState(false);
   const [form, setForm] = useState<Partial<Habit>>({});
   const [error, setError] = useState("");
+  const [checkError, setCheckError] = useState("");
   const [checking, setChecking] = useState(false);
 
   const { data: fetchedHabit, isError: loadError, error: loadFailure } = useQuery({
@@ -148,7 +149,7 @@ export default function HabitDetailPage() {
     // server response below.
     setHabit({ ...habit, checkedToday: willCheck });
     setChecking(true);
-    setError("");
+    setCheckError("");
     if (willCheck) {
       setJustChecked(true);
       setTimeout(() => setJustChecked(false), 900);
@@ -178,7 +179,7 @@ export default function HabitDetailPage() {
     } catch {
       const failed = failedHabitCheck(previousState);
       setHabit(failed.state);
-      setError(failed.message);
+      setCheckError(failed.message);
     } finally {
       setChecking(false);
     }
@@ -256,7 +257,7 @@ export default function HabitDetailPage() {
   if (!habit) {
     return (
       <div data-app-route="/habits" className="app-page-h flex items-center justify-center">
-        <Spinner label="Loading habit..." />
+        <Spinner label="Summoning habit..." />
       </div>
     );
   }
@@ -451,6 +452,11 @@ export default function HabitDetailPage() {
                       </motion.button>
                     </div>
                   </div>
+                  {checkError && (
+                    <p className="text-sm text-red-400" role="status">
+                      {checkError}
+                    </p>
+                  )}
 
                   {/* Streak Information */}
                   <div className="flex flex-wrap gap-3 sm:gap-4 items-center">

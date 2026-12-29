@@ -1834,7 +1834,9 @@ export default function TourCard({
         : liveName === "close"
           ? phase === "close"
           : liveName === step?.id);
-    const height = liveMatches && liveBox ? liveBox.height : Math.max(1, cardSize.height);
+    // A live box that was pinned to the tab bar is taller than the copy.
+    // Place every phone card from its content height so it does not stretch.
+    const height = Math.max(1, cardSize.height);
     const top = Math.max(chrome.top, viewport.height - chrome.bottom - height);
     spot = { top, left: 16, width: Math.max(200, viewport.width - 32) };
     moodGrow = undefined;
@@ -2203,7 +2205,8 @@ export default function TourCard({
   const cardStyle: CSSProperties | undefined = spot
     ? sheet
       ? {
-          bottom: chrome.bottom,
+          // Do not pin the bottom. Top plus bottom stretches a short card
+          // from the header down to the tab bar.
           left: spot.left,
           width: spot.width,
           maxHeight: sheetCap,
