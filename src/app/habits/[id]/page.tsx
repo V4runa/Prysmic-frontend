@@ -27,6 +27,7 @@ import MissingRecord from "../../components/MissingRecord";
 import ContractRecord from "../../components/ContractRecord";
 import { applyCheckinDate, type CheckinRecord } from "../../lib/contractRecord";
 import { calendarQueryKey } from "../../hooks/useCalendar";
+import { failedHabitCheck, habitCheckPath, habitIdForCheck } from "../../lib/habitCheck";
 import { tactile, tactileSubtle } from "../../lib/motion";
 import Sparkles from "../../components/Sparkles";
 import Spinner from "../../components/Spinner";
@@ -78,6 +79,7 @@ export default function HabitDetailPage() {
   const [edit, setEdit] = useState(false);
   const [form, setForm] = useState<Partial<Habit>>({});
   const [error, setError] = useState("");
+  const [checking, setChecking] = useState(false);
 
   const { data: fetchedHabit, isError: loadError, error: loadFailure } = useQuery({
     queryKey: ["habit", id],
@@ -123,7 +125,10 @@ export default function HabitDetailPage() {
   const origin = readOriginNote(habit?.originNote);
 
   const toggleCheck = async () => {
-    if (!habit) return;
+    if (!habit || checking) return;
+    const habitId = habitIdForCheck(habit.id);
+    const path = habitCheckPath(habitId);
+    if (habitId == null || !path || habitId !== resourceId) return;
 
     const willCheck = !habit.checkedToday;
 
@@ -142,6 +147,8 @@ export default function HabitDetailPage() {
     // displayed streak is never a wrong guess — it's reconciled from the
     // server response below.
     setHabit({ ...habit, checkedToday: willCheck });
+    setChecking(true);
+    setError("");
     if (willCheck) {
       setJustChecked(true);
       setTimeout(() => setJustChecked(false), 900);
@@ -150,7 +157,7 @@ export default function HabitDetailPage() {
     try {
       // The check endpoint returns the fully updated habit, so no follow-up
       // GET is needed.
-      const habitData = await apiFetch<Habit>(`/habits/${id}/check`, {
+      const habitData = await apiFetch<Habit>(path, {
         method: "POST",
         body: JSON.stringify({ date: today }),
       });
@@ -169,9 +176,11 @@ export default function HabitDetailPage() {
       // shows on the grid immediately rather than after the cache goes stale.
       queryClient.invalidateQueries({ queryKey: calendarQueryKey });
     } catch {
-      // Revert on error
-      setHabit(previousState);
-      setError("Failed to update check-in");
+      const failed = failedHabitCheck(previousState);
+      setHabit(failed.state);
+      setError(failed.message);
+    } finally {
+      setChecking(false);
     }
   };
 
@@ -247,7 +256,7 @@ export default function HabitDetailPage() {
   if (!habit) {
     return (
       <div data-app-route="/habits" className="app-page-h flex items-center justify-center">
-        <Spinner label="Summoning habit..." />
+        <Spinner label="Loading habit..." />
       </div>
     );
   }
@@ -417,6 +426,7 @@ export default function HabitDetailPage() {
                         }}
                         transition={{ type: "spring", stiffness: 300 }}
                         onClick={toggleCheck}
+                        disabled={checking || habitIdForCheck(habit.id) == null}
                         className={clsx(
                           "tap-target relative z-10 rounded-full p-2 border transition-colors flex items-center justify-center",
                           isCheckedToday

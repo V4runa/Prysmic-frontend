@@ -63,11 +63,11 @@ export type PlannedUpdate = {
 export const productUpdates = [
   {
     id: "habits-and-tour-welcome",
-    date: "2026-11-23",
+    date: "2026-12-29",
     kind: "improved",
     title: "Contracts are now Habits",
     summary:
-      "Contracts are now called Habits, which says more plainly what they are. Everything you've already logged is still there. The guided tour also ends with a short welcome now.",
+      "Contracts are now called Habits, which says more plainly what they are. Everything you've already logged is still there. If a check-in doesn't save, the habit goes back to how it was and tells you. The guided tour also ends with a short welcome now.",
   },
   {
     id: "guided-tour",

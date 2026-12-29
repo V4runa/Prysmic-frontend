@@ -12,6 +12,7 @@ import { getHabitColor } from "../lib/habitColors";
 import { logicalToday } from "../lib/date";
 import { useLogicalToday } from "../hooks/usePreferences";
 import { calendarQueryKey } from "../hooks/useCalendar";
+import { failedHabitCheck, habitCheckPath, habitIdForCheck } from "../lib/habitCheck";
 import { tactile, tactileSubtle } from "../lib/motion";
 import Sparkles from "../components/Sparkles";
 import { motion, AnimatePresence } from "framer-motion";
@@ -49,6 +50,7 @@ export default function HabitsPage() {
   });
   const [error, setError] = useState("");
   const [animatingId, setAnimatingId] = useState<number | null>(null);
+  const [checkingId, setCheckingId] = useState<number | null>(null);
   const lastCheckDate = useRef<string>(today);
 
   useEffect(() => {
@@ -83,8 +85,11 @@ export default function HabitsPage() {
   // already-completed habit never un-checks it (that would silently break a
   // streak). Undo lives in the habit detail view behind a confirmation.
   const handleComplete = async (habitId: number) => {
+    const id = habitIdForCheck(habitId);
+    const path = habitCheckPath(id);
+    if (id == null || !path || checkingId != null) return;
     const previous = queryClient.getQueryData<Habit[]>(habitsQueryKey);
-    const previousState = previous?.find((h) => h.id === habitId);
+    const previousState = previous?.find((h) => h.id === id);
     if (!previousState || previousState.checkedToday) return;
 
     // Optimistically reflect completion. We only flip `checkedToday` (and don't
@@ -92,32 +97,36 @@ export default function HabitsPage() {
     // accurate streak comes back from the server response below.
     queryClient.setQueryData<Habit[]>(habitsQueryKey, (prev) =>
       (prev ?? []).map((h) =>
-        h.id === habitId ? { ...h, checkedToday: true } : h
+        h.id === id ? { ...h, checkedToday: true } : h
       )
     );
-    setAnimatingId(habitId);
+    setAnimatingId(id);
+    setCheckingId(id);
+    setError("");
     setTimeout(() => setAnimatingId(null), 1400);
 
     try {
       // The check endpoint returns the fully updated habit (with accurate
       // streaks), so no follow-up GET is needed.
-      const updatedHabit = await apiFetch<Habit>(`/habits/${habitId}/check`, {
+      const updatedHabit = await apiFetch<Habit>(path, {
         method: "POST",
         body: JSON.stringify({ date: logicalToday() }),
       });
       queryClient.setQueryData<Habit[]>(habitsQueryKey, (prev) =>
-        (prev ?? []).map((h) => (h.id === habitId ? updatedHabit : h))
+        (prev ?? []).map((h) => (h.id === id ? updatedHabit : h))
       );
       // Keep the calendar in sync: it reads a separate cached feed, so without
       // this the completion wouldn't appear on the grid until the cache expired.
       queryClient.invalidateQueries({ queryKey: calendarQueryKey });
     } catch {
-      // Revert on error
+      const failed = failedHabitCheck(previousState);
       queryClient.setQueryData<Habit[]>(habitsQueryKey, (prev) =>
-        (prev ?? []).map((h) => (h.id === habitId ? previousState : h))
+        (prev ?? []).map((h) => (h.id === id ? failed.state : h))
       );
-      setError("Failed to mark habit complete.");
+      setError(failed.message);
       setAnimatingId(null);
+    } finally {
+      setCheckingId(null);
     }
   };
 
@@ -147,6 +156,8 @@ export default function HabitsPage() {
             + New Habit
           </motion.button>
         </div>
+
+        {error && <p className="text-red-400 text-sm">{error}</p>}
 
         <div className="flex-1 flex flex-col min-h-0">
           <div className="flex-1 overflow-y-auto app-scroll p-1">
@@ -289,11 +300,12 @@ export default function HabitsPage() {
                           {...tactileSubtle}
                           title="Mark as complete"
                           aria-label="Mark as complete"
+                          disabled={checkingId != null || habitIdForCheck(habit.id) == null}
                           onClick={(e) => {
                             e.stopPropagation();
                             handleComplete(habit.id);
                           }}
-                          className="flex h-11 w-11 items-center justify-center rounded-full"
+                          className="flex h-11 w-11 items-center justify-center rounded-full disabled:opacity-50"
                         >
                           <span
                             className={`flex h-7 w-7 items-center justify-center rounded-full border ${c.checkBorder} bg-white/10 ${c.checkHover}`}
@@ -312,7 +324,6 @@ export default function HabitsPage() {
           </div>
         </div>
 
-        {error && <p className="text-red-400 text-sm mt-4">{error}</p>}
       </GlassPanel>
       </div>
     </PageTransition>

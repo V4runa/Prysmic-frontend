@@ -269,7 +269,7 @@ test("the published changelog is newest first and ready for a public page", () =
   );
   assert.equal(changelog.updates[0]?.id, "habits-and-tour-welcome");
   assert.equal(changelog.updates[0]?.kind, "improved");
-  assert.equal(changelog.updates[0]?.date, "2026-11-23");
+  assert.equal(changelog.updates[0]?.date, "2026-12-29");
   assert.equal(changelog.updates[0]?.title, "Contracts are now Habits");
   assert.equal(changelog.updates[1]?.id, "guided-tour");
   assert.equal(changelog.updates[0]?.highlight, false);

@@ -77,7 +77,7 @@ export default function HomePage() {
               A calm place to keep your ideas and come back to them.
             </h1>
             <p className="mt-6 max-w-2xl text-base leading-relaxed text-slate-300 sm:text-lg">
-              Prysmic is a private notebook for creative work and reflective practice. Write notes and organize them with tags you name. Write short habits with yourself and check them off. Log how each day felt. The calendar puts it all together, day by day.
+              Prysmic is a private notebook for creative work and reflective practice. Write notes and organize them with tags you name. Write down a habit and check it off. Log how each day felt. The calendar puts it all together, day by day.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <Link href="/signup" className={btnPrimary}>
@@ -139,7 +139,7 @@ export default function HomePage() {
       <section className={section}>
         <p className={kickerClass}>Habits</p>
         <h2 className="mt-3 max-w-2xl text-3xl font-semibold text-slate-50 sm:text-4xl">
-          Write habits with yourself.
+          Keep a habit, and check it off.
         </h2>
         <div className="mt-6 max-w-2xl space-y-4 text-base leading-relaxed text-slate-300">
           <p>
@@ -235,7 +235,7 @@ export default function HomePage() {
         </p>
         <ol className="mt-8 max-w-2xl list-decimal space-y-2 pl-5 text-base leading-relaxed text-slate-300">
           <li>Write a note and give it a tag of your own.</li>
-          <li>Write one habit and check it off.</li>
+          <li>Add one habit and check it off.</li>
           <li>Open the calendar and look at the day.</li>
         </ol>
         <ul className="mt-8 max-w-2xl space-y-2 text-sm leading-relaxed text-slate-400">
