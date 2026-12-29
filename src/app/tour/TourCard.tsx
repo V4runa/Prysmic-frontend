@@ -849,6 +849,7 @@ export default function TourCard({
   const [stage, setStage] = useState<"out" | "measure" | "show">("measure");
   const stageKey = useRef("");
   const stageIdentity = useRef("");
+  const moodsScrollHold = useRef<number | null>(null);
   const shownSig = useRef("");
   const navLock = useRef(false);
   const dimHeld = useRef(false);
@@ -1244,8 +1245,13 @@ export default function TourCard({
             const child = scroller.firstElementChild;
             if (child instanceof HTMLElement) child.style.minHeight = "";
             scroller.style.paddingBottom = "";
-            scroller.scrollTop = 0;
-            moodScrolls = 1;
+            if (moodsScrollHold.current != null) {
+              scroller.scrollTop = moodsScrollHold.current;
+              moodScrolls = 20;
+            } else {
+              scroller.scrollTop = 0;
+              moodScrolls = 1;
+            }
             previous = null;
             return;
           }
@@ -1358,6 +1364,7 @@ export default function TourCard({
             }
           }
           moodScrolls = 20;
+          moodsScrollHold.current = scroller.scrollTop;
           previous = null;
           return;
         }
@@ -1478,6 +1485,25 @@ export default function TourCard({
   }, [phase, index, pathname, step, chrome.top, chrome.bottom]);
 
   useLayoutEffect(() => {
+    const panel = document.querySelector<HTMLElement>(".app-workspace-moods");
+    const onTourMoods =
+      pathname === "/moods" && (phase === "close" || (phase === "step" && step?.id === "moods"));
+    if (!onTourMoods) {
+      if (pathname !== "/moods" && panel) {
+        panel.style.paddingTop = "";
+        panel.style.marginTop = "";
+        moodsScrollHold.current = null;
+      }
+      return;
+    }
+    if (!panel) return;
+    panel.style.paddingTop = "0px";
+    panel.style.marginTop = "-8px";
+    const scroller = panel.querySelector<HTMLElement>(".app-scroll");
+    if (scroller && moodsScrollHold.current != null) scroller.scrollTop = moodsScrollHold.current;
+  }, [pathname, phase, step?.id]);
+
+  useLayoutEffect(() => {
     if (phase !== "close") {
       setCloseReady(false);
       return;
@@ -1583,9 +1609,9 @@ export default function TourCard({
         event.stopPropagation();
         if (navLock.current || stage !== "show") return;
         navLock.current = true;
-        setStage("out");
         if (phase === "close") onDone();
         else onSkip();
+        window.requestAnimationFrame(() => setStage("out"));
         return;
       }
       if (event.key !== "Tab") return;
@@ -1808,7 +1834,9 @@ export default function TourCard({
         : liveName === "close"
           ? phase === "close"
           : liveName === step?.id);
-    const height = liveMatches && liveBox ? liveBox.height : Math.max(1, cardSize.height);
+    // A live box that was pinned to the tab bar is taller than the copy.
+    // Place every phone card from its content height so it does not stretch.
+    const height = Math.max(1, cardSize.height);
     const top = Math.max(chrome.top, viewport.height - chrome.bottom - height);
     spot = { top, left: 16, width: Math.max(200, viewport.width - 32) };
     moodGrow = undefined;
@@ -1920,6 +1948,7 @@ export default function TourCard({
   const progress = phase === "step" ? tourProgressLabel(index) : null;
   const titleId = "tour-card-title";
   const bodyId = "tour-card-body";
+  const hintId = "tour-card-hint";
   const progressId = "tour-card-progress";
 
   // The copy wins over the ring on a phone or a short window. A laptop or
@@ -2176,7 +2205,8 @@ export default function TourCard({
   const cardStyle: CSSProperties | undefined = spot
     ? sheet
       ? {
-          bottom: chrome.bottom,
+          // Do not pin the bottom. Top plus bottom stretches a short card
+          // from the header down to the tab bar.
           left: spot.left,
           width: spot.width,
           maxHeight: sheetCap,
@@ -2233,14 +2263,15 @@ export default function TourCard({
   const placedSpot = (stage === "show" || showFrozenLook) && frozen.current ? frozen.current.spot : spot;
   const showFrozenCard = stage === "out" || stage === "measure" || (stage === "show" && showLive && spot != null);
   const tourOpen = stage === "show";
-  const guarded = (action: () => void) => (event: ReactPointerEvent<HTMLButtonElement>) => {
+  const guarded = (action: () => void, settleBanner = false) => (event: ReactPointerEvent<HTMLButtonElement>) => {
     if (event.button !== 0) return;
     event.preventDefault();
     event.stopPropagation();
     if (navLock.current || stage !== "show") return;
     navLock.current = true;
-    setStage("out");
     action();
+    if (settleBanner) window.requestAnimationFrame(() => setStage("out"));
+    else setStage("out");
   };
   const dimAlready = dimHeld.current;
   if (stage === "show") dimHeld.current = true;
@@ -2333,7 +2364,7 @@ export default function TourCard({
           role="dialog"
           aria-modal="true"
           aria-labelledby={progress ? `${progressId} ${titleId}` : titleId}
-          aria-describedby={bodyId}
+          aria-describedby={shownKind === "close" ? `${bodyId} ${hintId}` : bodyId}
           tabIndex={-1}
           className={`fixed z-[81] flex flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#14161c] text-slate-100 shadow-[0_16px_40px_rgba(0,0,0,0.45)] outline-none ${
             lookNested ? "px-4 py-3" : viewport.width < 640 ? (moodCompact ? "px-3.5 py-2" : "p-3.5") : placedSpot && placedSpot.width < 380 ? "px-3.5 py-4" : "p-5"
@@ -2369,6 +2400,11 @@ export default function TourCard({
           <p id={bodyId} className={`text-sm text-slate-300 ${moodNested ? "mt-1.5 leading-snug" : moodCompact && viewport.width < 640 ? "mt-1 leading-snug" : "mt-2 leading-relaxed"}`}>
             {shownBody}
           </p>
+          {shownKind === "close" ? (
+            <p id={hintId} className="mt-2 text-xs leading-relaxed text-slate-400">
+              {TOUR_CLOSE.hint}
+            </p>
+          ) : null}
           </div>
           {copyCapped ? (
             <p data-tour-more="" className="shrink-0 pt-1 text-xs text-slate-400">
@@ -2377,28 +2413,28 @@ export default function TourCard({
           ) : null}
           <div data-tour-actions="" className={`flex shrink-0 flex-nowrap items-center gap-2 ${moodCompact && viewport.width < 640 && !moodNested ? "mt-2" : moodNested || viewport.width < 640 ? "mt-3" : "mt-5"}`}>
             {shownKind !== "close" ? (
-              <button type="button" className={`${btnSecondary} transition-none`} style={{ opacity: 1 }} disabled={!tourOpen} onPointerDown={guarded(onSkip)}>
+              <button type="button" className={`${btnSecondary} shrink-0 whitespace-nowrap transition-none`} style={{ opacity: 1 }} disabled={!tourOpen} onPointerDown={guarded(onSkip, true)}>
                 {TOUR_CONTROLS.skip}
               </button>
             ) : null}
             <div className="ml-auto flex flex-nowrap items-center justify-end gap-2">
               {shownKind === "step" || shownKind === "close" ? (
-                <button type="button" className={`${btnSecondary} transition-none`} style={{ opacity: 1 }} disabled={!tourOpen} onPointerDown={guarded(onBack)}>
+                <button type="button" className={`${btnSecondary} shrink-0 whitespace-nowrap transition-none`} style={{ opacity: 1 }} disabled={!tourOpen} onPointerDown={guarded(onBack)}>
                   {TOUR_CONTROLS.back}
                 </button>
               ) : null}
               {shownKind === "welcome" ? (
-                <button type="button" className={`${btnPrimary} transition-none`} style={{ opacity: 1 }} disabled={!tourOpen} onPointerDown={guarded(onStart)}>
+                <button type="button" className={`${btnPrimary} shrink-0 whitespace-nowrap transition-none`} style={{ opacity: 1 }} disabled={!tourOpen} onPointerDown={guarded(onStart)}>
                   {TOUR_WELCOME.start}
                 </button>
               ) : null}
               {shownKind === "step" ? (
-                <button type="button" className={`${btnPrimary} transition-none`} style={{ opacity: 1 }} disabled={!tourOpen} onPointerDown={guarded(onNext)}>
+                <button type="button" className={`${btnPrimary} shrink-0 whitespace-nowrap transition-none`} style={{ opacity: 1 }} disabled={!tourOpen} onPointerDown={guarded(onNext)}>
                   {TOUR_CONTROLS.next}
                 </button>
               ) : null}
               {shownKind === "close" ? (
-                <button type="button" className={`${btnPrimary} transition-none`} style={{ opacity: 1 }} disabled={!tourOpen} onPointerDown={guarded(onDone)}>
+                <button type="button" className={`${btnPrimary} shrink-0 whitespace-nowrap transition-none`} style={{ opacity: 1 }} disabled={!tourOpen} onPointerDown={guarded(onDone, true)}>
                   {TOUR_CLOSE.done}
                 </button>
               ) : null}

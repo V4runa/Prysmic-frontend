@@ -27,6 +27,7 @@ import MissingRecord from "../../components/MissingRecord";
 import ContractRecord from "../../components/ContractRecord";
 import { applyCheckinDate, type CheckinRecord } from "../../lib/contractRecord";
 import { calendarQueryKey } from "../../hooks/useCalendar";
+import { failedHabitCheck, habitCheckPath, habitIdForCheck } from "../../lib/habitCheck";
 import { tactile, tactileSubtle } from "../../lib/motion";
 import Sparkles from "../../components/Sparkles";
 import Spinner from "../../components/Spinner";
@@ -78,6 +79,8 @@ export default function HabitDetailPage() {
   const [edit, setEdit] = useState(false);
   const [form, setForm] = useState<Partial<Habit>>({});
   const [error, setError] = useState("");
+  const [checkError, setCheckError] = useState("");
+  const [checking, setChecking] = useState(false);
 
   const { data: fetchedHabit, isError: loadError, error: loadFailure } = useQuery({
     queryKey: ["habit", id],
@@ -123,7 +126,10 @@ export default function HabitDetailPage() {
   const origin = readOriginNote(habit?.originNote);
 
   const toggleCheck = async () => {
-    if (!habit) return;
+    if (!habit || checking) return;
+    const habitId = habitIdForCheck(habit.id);
+    const path = habitCheckPath(habitId);
+    if (habitId == null || !path || habitId !== resourceId) return;
 
     const willCheck = !habit.checkedToday;
 
@@ -142,6 +148,8 @@ export default function HabitDetailPage() {
     // displayed streak is never a wrong guess — it's reconciled from the
     // server response below.
     setHabit({ ...habit, checkedToday: willCheck });
+    setChecking(true);
+    setCheckError("");
     if (willCheck) {
       setJustChecked(true);
       setTimeout(() => setJustChecked(false), 900);
@@ -150,7 +158,7 @@ export default function HabitDetailPage() {
     try {
       // The check endpoint returns the fully updated habit, so no follow-up
       // GET is needed.
-      const habitData = await apiFetch<Habit>(`/habits/${id}/check`, {
+      const habitData = await apiFetch<Habit>(path, {
         method: "POST",
         body: JSON.stringify({ date: today }),
       });
@@ -169,9 +177,11 @@ export default function HabitDetailPage() {
       // shows on the grid immediately rather than after the cache goes stale.
       queryClient.invalidateQueries({ queryKey: calendarQueryKey });
     } catch {
-      // Revert on error
-      setHabit(previousState);
-      setError("Failed to update check-in");
+      const failed = failedHabitCheck(previousState);
+      setHabit(failed.state);
+      setCheckError(failed.message);
+    } finally {
+      setChecking(false);
     }
   };
 
@@ -205,14 +215,14 @@ export default function HabitDetailPage() {
   };
 
   const handleDelete = async () => {
-    if (!confirm("Are you sure you want to delete this contract?")) return;
+    if (!confirm("Are you sure you want to delete this habit?")) return;
     try {
       await apiFetch(`/habits/${id}`, { method: "DELETE" });
       queryClient.removeQueries({ queryKey: ["habit", id] });
       queryClient.invalidateQueries({ queryKey: ["habits"] });
       router.push("/habits");
     } catch {
-      setError("Failed to delete contract");
+      setError("Failed to delete habit");
     }
   };
 
@@ -226,17 +236,17 @@ export default function HabitDetailPage() {
   if (contractMissing || (loadError && !habit)) {
     return (
       <PageTransition>
-        <div className="w-full app-page-h flex flex-col items-center px-3 sm:px-6 md:px-10 xl:px-12 2xl:px-20 pt-3 sm:pt-4 pb-3 sm:pb-4">
+        <div data-app-route="/habits" className="w-full app-page-h flex flex-col items-center px-3 sm:px-6 md:px-10 xl:px-12 2xl:px-20 pt-3 sm:pt-4 pb-3 sm:pb-4">
           <GlassPanel className="flex h-full min-h-0 w-full max-w-[1400px] flex-col">
             <MissingRecord
               title={contractMissing ? "Not found" : "Could not load"}
               message={
                 contractMissing
-                  ? "This contract isn't here."
-                  : "This contract could not be loaded."
+                  ? "This habit isn't here."
+                  : "This habit could not be loaded."
               }
               backHref="/habits"
-              backLabel="Back to contracts"
+              backLabel="Back to habits"
             />
           </GlassPanel>
         </div>
@@ -246,15 +256,15 @@ export default function HabitDetailPage() {
 
   if (!habit) {
     return (
-      <div className="app-page-h flex items-center justify-center">
-        <Spinner label="Summoning contract..." />
+      <div data-app-route="/habits" className="app-page-h flex items-center justify-center">
+        <Spinner label="Summoning habit..." />
       </div>
     );
   }
 
   return (
     <PageTransition>
-      <div className="w-full app-page-h flex flex-col items-center px-3 sm:px-6 md:px-10 xl:px-12 2xl:px-20 pt-3 sm:pt-4 pb-3 sm:pb-4 gap-4 sm:gap-6">
+      <div data-app-route="/habits" className="w-full app-page-h flex flex-col items-center px-3 sm:px-6 md:px-10 xl:px-12 2xl:px-20 pt-3 sm:pt-4 pb-3 sm:pb-4 gap-4 sm:gap-6">
         <GlassPanel
           className={clsx(
             "flex w-full max-w-[1400px] min-h-0 flex-col gap-4 sm:gap-6",
@@ -264,7 +274,7 @@ export default function HabitDetailPage() {
         >
           <div className="flex justify-between items-center">
             <h2 className="text-2xl sm:text-3xl font-bold text-slate-100 tracking-wide">
-              {edit ? "Edit Contract" : "Contract"}
+              {edit ? "Edit Habit" : "Habit"}
             </h2>
             <motion.button
               {...tactile}
@@ -306,7 +316,7 @@ export default function HabitDetailPage() {
                         id="habit-name"
                         value={form.name || ""}
                         onChange={(e) => handleChange("name", e.target.value)}
-                        placeholder="Name your contract"
+                        placeholder="Name your habit"
                       />
                     </Field>
                     <Field label="Description" htmlFor="habit-description">
@@ -315,7 +325,7 @@ export default function HabitDetailPage() {
                         rows={2}
                         value={form.description || ""}
                         onChange={(e) => handleChange("description", e.target.value)}
-                        placeholder="What does this contract involve?"
+                        placeholder="What does this habit involve?"
                       />
                     </Field>
                     <Field label="Intent" htmlFor="habit-intent">
@@ -417,6 +427,7 @@ export default function HabitDetailPage() {
                         }}
                         transition={{ type: "spring", stiffness: 300 }}
                         onClick={toggleCheck}
+                        disabled={checking || habitIdForCheck(habit.id) == null}
                         className={clsx(
                           "tap-target relative z-10 rounded-full p-2 border transition-colors flex items-center justify-center",
                           isCheckedToday
@@ -441,6 +452,11 @@ export default function HabitDetailPage() {
                       </motion.button>
                     </div>
                   </div>
+                  {checkError && (
+                    <p className="text-sm text-red-400" role="status">
+                      {checkError}
+                    </p>
+                  )}
 
                   {/* Streak Information */}
                   <div className="flex flex-wrap gap-3 sm:gap-4 items-center">

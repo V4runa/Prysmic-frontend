@@ -9,6 +9,7 @@ import {
   CalendarRecurrence,
 } from "../calendar/types";
 import { calendarFeedPath } from "../lib/calendarDay";
+import { HABIT_CHECK_FAILED, habitCheckPath } from "../lib/habitCheck";
 
 export const calendarQueryKey = ["calendar"] as const;
 
@@ -80,7 +81,9 @@ export function deleteCalendarEvent(id: number) {
 
 /** Toggle a habit check-in for a specific local day, from the calendar. */
 export function toggleHabitCheck(habitId: number, date: string) {
-  return apiFetch(`/habits/${habitId}/check`, {
+  const path = habitCheckPath(habitId);
+  if (!path) return Promise.reject(new Error(HABIT_CHECK_FAILED));
+  return apiFetch(path, {
     method: "POST",
     body: JSON.stringify({ date }),
   });

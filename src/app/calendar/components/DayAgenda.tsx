@@ -31,6 +31,7 @@ import { CalendarHabitItem } from "../types";
 import { getEventColor, SOURCE_ACCENT } from "../../lib/calendarColors";
 import { habitIconMap, IconKey } from "../../components/habitIcons";
 import { calendarQueryKey, quickAddTask, toggleHabitCheck } from "../../hooks/useCalendar";
+import { HABIT_CHECK_FAILED, habitIdForCheck } from "../../lib/habitCheck";
 import { useToggleCalendarTask } from "../../hooks/taskCompletionSync";
 import { tactileRow, tactileSubtle } from "../../lib/motion";
 import { TextField } from "../../components/forms";
@@ -62,6 +63,7 @@ export default function DayAgenda({
   const [taskTitle, setTaskTitle] = useState("");
   const [adding, setAdding] = useState(false);
   const [pendingHabit, setPendingHabit] = useState<number | null>(null);
+  const [checkError, setCheckError] = useState("");
   const { pendingId: pendingTask, toggleTask } = useToggleCalendarTask();
 
   const visible = filterBuckets(buckets, sources);
@@ -97,10 +99,15 @@ export default function DayAgenda({
   };
 
   const handleToggleHabit = async (habit: CalendarHabitItem) => {
-    setPendingHabit(habit.id);
+    const habitId = habitIdForCheck(habit.id);
+    if (habitId == null || pendingHabit != null) return;
+    setPendingHabit(habitId);
+    setCheckError("");
     try {
-      await toggleHabitCheck(habit.id, day);
+      await toggleHabitCheck(habitId, day);
       await invalidate();
+    } catch {
+      setCheckError(HABIT_CHECK_FAILED);
     } finally {
       setPendingHabit(null);
     }
@@ -114,7 +121,7 @@ export default function DayAgenda({
           {stats.isPerfect && (
             <span className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-amber-200">
               <Sparkles className="h-3.5 w-3.5" />
-              Perfect day — every contract honoured
+              Perfect day — every habit honoured
             </span>
           )}
         </div>
@@ -265,7 +272,8 @@ export default function DayAgenda({
         {/* Habits */}
         {habits.length > 0 && (
           <section className="flex flex-col gap-1.5">
-            <span className={sectionTitle}>Contracts</span>
+            <span className={sectionTitle}>Habits</span>
+            {checkError && <p className="text-sm text-red-400">{checkError}</p>}
             {habits.map((h) => {
               const Icon = habitIconMap[(h.icon as IconKey) ?? "flame"] ?? habitIconMap.flame;
               const toggleHabit = () => {
@@ -287,7 +295,7 @@ export default function DayAgenda({
                   <button
                     type="button"
                     onClick={toggleHabit}
-                    disabled={pendingHabit === h.id}
+                    disabled={pendingHabit != null || habitIdForCheck(h.id) == null}
                     aria-pressed={h.checked}
                     aria-label={h.checked ? `Mark ${h.title} not done` : `Mark ${h.title} done`}
                     className="tap-target flex shrink-0 items-center justify-center rounded-sm disabled:opacity-50"
@@ -321,7 +329,7 @@ export default function DayAgenda({
                     type="button"
                     tabIndex={-1}
                     onClick={toggleHabit}
-                    disabled={pendingHabit === h.id}
+                    disabled={pendingHabit != null || habitIdForCheck(h.id) == null}
                     className="text-[11px] text-slate-500 disabled:opacity-50"
                   >
                     {h.checked ? "Done" : "Tap to check"}

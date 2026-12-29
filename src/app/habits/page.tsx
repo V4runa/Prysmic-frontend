@@ -12,6 +12,7 @@ import { getHabitColor } from "../lib/habitColors";
 import { logicalToday } from "../lib/date";
 import { useLogicalToday } from "../hooks/usePreferences";
 import { calendarQueryKey } from "../hooks/useCalendar";
+import { failedHabitCheck, habitCheckPath, habitIdForCheck } from "../lib/habitCheck";
 import { tactile, tactileSubtle } from "../lib/motion";
 import Sparkles from "../components/Sparkles";
 import { motion, AnimatePresence } from "framer-motion";
@@ -49,10 +50,18 @@ export default function HabitsPage() {
   });
   const [error, setError] = useState("");
   const [animatingId, setAnimatingId] = useState<number | null>(null);
+  const [checkingId, setCheckingId] = useState<number | null>(null);
+  const [failedId, setFailedId] = useState<number | null>(null);
+  const failRef = useRef<HTMLParagraphElement | null>(null);
   const lastCheckDate = useRef<string>(today);
 
   useEffect(() => {
-    setError(isError ? "Failed to load contracts" : "");
+    if (failedId == null) return;
+    failRef.current?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [failedId, error]);
+
+  useEffect(() => {
+    setError(isError ? "Failed to load habits" : "");
   }, [isError]);
 
   useEffect(() => {
@@ -83,8 +92,11 @@ export default function HabitsPage() {
   // already-completed habit never un-checks it (that would silently break a
   // streak). Undo lives in the habit detail view behind a confirmation.
   const handleComplete = async (habitId: number) => {
+    const id = habitIdForCheck(habitId);
+    const path = habitCheckPath(id);
+    if (id == null || !path || checkingId != null) return;
     const previous = queryClient.getQueryData<Habit[]>(habitsQueryKey);
-    const previousState = previous?.find((h) => h.id === habitId);
+    const previousState = previous?.find((h) => h.id === id);
     if (!previousState || previousState.checkedToday) return;
 
     // Optimistically reflect completion. We only flip `checkedToday` (and don't
@@ -92,32 +104,38 @@ export default function HabitsPage() {
     // accurate streak comes back from the server response below.
     queryClient.setQueryData<Habit[]>(habitsQueryKey, (prev) =>
       (prev ?? []).map((h) =>
-        h.id === habitId ? { ...h, checkedToday: true } : h
+        h.id === id ? { ...h, checkedToday: true } : h
       )
     );
-    setAnimatingId(habitId);
+    setAnimatingId(id);
+    setCheckingId(id);
+    setError("");
+    setFailedId(null);
     setTimeout(() => setAnimatingId(null), 1400);
 
     try {
       // The check endpoint returns the fully updated habit (with accurate
       // streaks), so no follow-up GET is needed.
-      const updatedHabit = await apiFetch<Habit>(`/habits/${habitId}/check`, {
+      const updatedHabit = await apiFetch<Habit>(path, {
         method: "POST",
         body: JSON.stringify({ date: logicalToday() }),
       });
       queryClient.setQueryData<Habit[]>(habitsQueryKey, (prev) =>
-        (prev ?? []).map((h) => (h.id === habitId ? updatedHabit : h))
+        (prev ?? []).map((h) => (h.id === id ? updatedHabit : h))
       );
       // Keep the calendar in sync: it reads a separate cached feed, so without
       // this the completion wouldn't appear on the grid until the cache expired.
       queryClient.invalidateQueries({ queryKey: calendarQueryKey });
     } catch {
-      // Revert on error
+      const failed = failedHabitCheck(previousState);
       queryClient.setQueryData<Habit[]>(habitsQueryKey, (prev) =>
-        (prev ?? []).map((h) => (h.id === habitId ? previousState : h))
+        (prev ?? []).map((h) => (h.id === id ? failed.state : h))
       );
-      setError("Failed to mark contract complete.");
+      setError(failed.message);
+      setFailedId(id);
       setAnimatingId(null);
+    } finally {
+      setCheckingId(null);
     }
   };
 
@@ -135,7 +153,7 @@ export default function HabitsPage() {
       <GlassPanel className="app-workspace flex h-full min-h-0 flex-col gap-4 sm:gap-6">
         <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
           <div className="min-w-0">
-            <h2 className="text-slate-100 text-2xl sm:text-3xl font-bold tracking-wide">Your Contracts</h2>
+            <h2 className="text-slate-100 text-2xl sm:text-3xl font-bold tracking-wide">Your Habits</h2>
             <p className="text-slate-400 text-sm sm:text-base">Personal commitments you can check in on.</p>
           </div>
           <motion.button
@@ -144,9 +162,11 @@ export default function HabitsPage() {
             onClick={() => router.push("/habits/new")}
             className="shrink-0 self-start sm:self-center px-3 sm:px-4 py-2 text-cyan-300 border border-cyan-400/30 hover:bg-cyan-400/10 hover:shadow-[0_0_18px_rgba(103,232,249,0.25)] rounded-md text-sm sm:text-base transition-shadow"
           >
-            + New Contract
+            + New Habit
           </motion.button>
         </div>
+
+        {error && failedId == null && <p className="text-red-400 text-sm">{error}</p>}
 
         <div className="flex-1 flex flex-col min-h-0">
           <div className="flex-1 overflow-y-auto app-scroll p-1">
@@ -171,7 +191,7 @@ export default function HabitsPage() {
               >
                 {habits.length === 0 ? (
                   <p data-tour-keep="" data-tour-quiet="" className="col-span-full px-2 py-8 text-center text-slate-400">
-                    No contracts yet. A small promise is enough to begin.
+                    No habits yet. A small promise is enough to begin.
                   </p>
                 ) : null}
                 {habits.map((habit, i) => {
@@ -289,11 +309,12 @@ export default function HabitsPage() {
                           {...tactileSubtle}
                           title="Mark as complete"
                           aria-label="Mark as complete"
+                          disabled={checkingId != null || habitIdForCheck(habit.id) == null}
                           onClick={(e) => {
                             e.stopPropagation();
                             handleComplete(habit.id);
                           }}
-                          className="flex h-11 w-11 items-center justify-center rounded-full"
+                          className="flex h-11 w-11 items-center justify-center rounded-full disabled:opacity-50"
                         >
                           <span
                             className={`flex h-7 w-7 items-center justify-center rounded-full border ${c.checkBorder} bg-white/10 ${c.checkHover}`}
@@ -302,6 +323,11 @@ export default function HabitsPage() {
                           </span>
                         </motion.button>
                       </div>
+                    )}
+                    {failedId === habit.id && error && (
+                      <p ref={failRef} className="relative z-10 px-4 pb-3 text-sm text-red-400" role="status">
+                        {error}
+                      </p>
                     )}
                   </motion.div>
                 );
@@ -312,7 +338,6 @@ export default function HabitsPage() {
           </div>
         </div>
 
-        {error && <p className="text-red-400 text-sm mt-4">{error}</p>}
       </GlassPanel>
       </div>
     </PageTransition>
